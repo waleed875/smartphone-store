@@ -19,3 +19,7 @@ export type DraftInput = {
   currency: string; discount: string; notes: string;
   lines: {variantId: string; quantity: number; unitCost: string}[]
 }
+export type SupplierBalance = {currency:string;balance:string}
+export type PaymentMethod = {id:string;code:string;name:string;accountCode:string}
+export type SupplierStatementEntry = {id:string;sourceType:'PURCHASE_RECEIPT'|'SUPPLIER_PAYMENT'|'PURCHASE_RETURN';sourceId:string;debit:string;credit:string;currency:string;createdAt:string;balance:string}
+export type SupplierPaymentResult = {id:string;paymentNumber:string;supplierId:string;currency:string;amount:string;paymentMethod:string;paidAt:string}
