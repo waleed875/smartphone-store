@@ -4,6 +4,8 @@ import { MastersPage } from './features/catalog/MastersPage'
 import { InventoryPage } from './features/catalog/InventoryPage'
 import { SuppliersPage } from './features/purchasing/SuppliersPage'
 import { PurchaseDraftsPage } from './features/purchasing/PurchaseDraftsPage'
+import { CustomersPage } from './features/sales/CustomersPage'
+import { PosPage } from './features/sales/PosPage'
 import type { View } from './layouts/AppShell'
 import { AppShell } from './layouts/AppShell'
 import { DashboardPage } from './features/dashboard/DashboardPage'
@@ -20,6 +22,6 @@ export default function App() {
  if(!user)return <LoginPage onLogin={handleLogin}/>
  const canCost=!!user.permissions?.includes('PRODUCT_VIEW_COST')
  return <AppShell user={user} onLogout={()=>void handleLogout().catch(()=>{})} view={view} onView={setView}>
-  {view==='home'&&<DashboardPage onView={setView} canInventory={!!user.permissions?.includes('INVENTORY_VIEW')}/>} {view==='products'&&<ProductsPage canCreate={!!user.permissions?.includes('PRODUCT_CREATE')} canEdit={!!user.permissions?.includes('PRODUCT_EDIT')}/>} {view==='masters'&&<MastersPage canCreate={!!user.permissions?.includes('PRODUCT_CREATE')}/>} {(view==='inventory'||view==='serials'||view==='movements')&&<InventoryPage key={view} mode={view} canOpen={!!user.permissions?.includes('INVENTORY_OPENING')&&canCost} canCost={canCost}/>} {view==='suppliers'&&user.permissions?.includes('SUPPLIER_VIEW')&&<SuppliersPage canManage={!!user.permissions?.includes('SUPPLIER_MANAGE')} canFinance={canCost} canPay={canCost&&!!user.permissions?.includes('CASH_MANAGE')}/>} {view==='purchase-drafts'&&user.permissions?.includes('PURCHASE_VIEW')&&canCost&&<PurchaseDraftsPage canEdit={!!user.permissions?.includes('PURCHASE_CREATE')&&!!user.permissions?.includes('SUPPLIER_VIEW')&&!!user.permissions?.includes('PRODUCT_VIEW')} canApprove={!!user.permissions?.includes('PURCHASE_APPROVE')}/>} 
+  {view==='home'&&<DashboardPage onView={setView} canInventory={!!user.permissions?.includes('INVENTORY_VIEW')}/>} {view==='pos'&&user.permissions?.includes('SALE_CREATE')&&<PosPage/>} {view==='customers'&&user.permissions?.includes('CUSTOMER_VIEW')&&<CustomersPage canManage={!!user.permissions?.includes('CUSTOMER_MANAGE')}/>} {view==='products'&&<ProductsPage canCreate={!!user.permissions?.includes('PRODUCT_CREATE')} canEdit={!!user.permissions?.includes('PRODUCT_EDIT')}/>} {view==='masters'&&<MastersPage canCreate={!!user.permissions?.includes('PRODUCT_CREATE')}/>} {(view==='inventory'||view==='serials'||view==='movements')&&<InventoryPage key={view} mode={view} canOpen={!!user.permissions?.includes('INVENTORY_OPENING')&&canCost} canCost={canCost}/>} {view==='suppliers'&&user.permissions?.includes('SUPPLIER_VIEW')&&<SuppliersPage canManage={!!user.permissions?.includes('SUPPLIER_MANAGE')} canFinance={canCost} canPay={canCost&&!!user.permissions?.includes('CASH_MANAGE')}/>} {view==='purchase-drafts'&&user.permissions?.includes('PURCHASE_VIEW')&&canCost&&<PurchaseDraftsPage canEdit={!!user.permissions?.includes('PURCHASE_CREATE')&&!!user.permissions?.includes('SUPPLIER_VIEW')&&!!user.permissions?.includes('PRODUCT_VIEW')} canApprove={!!user.permissions?.includes('PURCHASE_APPROVE')}/>} 
  </AppShell>
 }
