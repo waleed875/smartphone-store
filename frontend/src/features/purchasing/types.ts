@@ -23,3 +23,7 @@ export type SupplierBalance = {currency:string;balance:string}
 export type PaymentMethod = {id:string;code:string;name:string;accountCode:string}
 export type SupplierStatementEntry = {id:string;sourceType:'PURCHASE_RECEIPT'|'SUPPLIER_PAYMENT'|'PURCHASE_RETURN';sourceId:string;debit:string;credit:string;currency:string;createdAt:string;balance:string}
 export type SupplierPaymentResult = {id:string;paymentNumber:string;supplierId:string;currency:string;amount:string;paymentMethod:string;paidAt:string}
+export type ReceiptSerial = {id:string;imei1?:string;imei2?:string;serialNumber?:string;status:string}
+export type ReceiptLineView = {id:string;variantId:string;description:string;tracking:'SERIALIZED'|'QUANTITY';quantity:number;returnedQuantity:number;netTotal:string;serials:ReceiptSerial[]}
+export type ReceiptDetail = {id:string;receiptNumber:string;draftId:string;supplierId:string;supplierName:string;warehouseId:string;warehouseName:string;total:string;currency:string;lines:ReceiptLineView[]}
+export type PurchaseReturnResult = {id:string;returnNumber:string;receiptId:string;total:string;currency:string;status:string}
