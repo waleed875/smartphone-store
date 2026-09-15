@@ -37,7 +37,7 @@ function Find-PostgresTool([string]$Name) {
 function Protect-SecretFile([string]$Path) {
     & icacls.exe $Path /inheritance:r | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to disable inherited permissions on $Path" }
-    & icacls.exe $Path /grant:r 'SYSTEM:(F)' 'Administrators:(F)' | Out-Null
+    & icacls.exe $Path /grant:r '*S-1-5-18:(F)' '*S-1-5-32-544:(F)' | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to restrict permissions on $Path" }
 }
 
