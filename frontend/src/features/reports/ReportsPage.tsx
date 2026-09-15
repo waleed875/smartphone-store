@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import { ErrorBox, Money, useResource } from '../../components/ui'
 
@@ -12,14 +12,16 @@ type Snapshot={sales:Sales[];inventory:Inventory[];receivables:Party[];payables:
 
 function isoStart(date:string){return new Date(`${date}T00:00:00`).toISOString()}
 function isoEnd(date:string){const d=new Date(`${date}T00:00:00`);d.setDate(d.getDate()+1);return d.toISOString()}
-function today(){const d=new Date();return d.toISOString().slice(0,10)}
-function monthStart(){const d=new Date();d.setDate(1);return d.toISOString().slice(0,10)}
+function localDate(d:Date){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`}
+function today(){return localDate(new Date())}
+function monthStart(){const d=new Date();d.setDate(1);return localDate(d)}
 
 export function ReportsPage({canProfit}:{canProfit:boolean}){
  const [from,setFrom]=useState(monthStart()),[to,setTo]=useState(today()),[version,setVersion]=useState(0),[profit,setProfit]=useState<Profit[]|null>(null),[profitError,setProfitError]=useState('')
- const query=useMemo(()=>`from=${encodeURIComponent(isoStart(from))}&to=${encodeURIComponent(isoEnd(to))}`,[from,to,version])
+ const range=useMemo(()=>`from=${encodeURIComponent(isoStart(from))}&to=${encodeURIComponent(isoEnd(to))}`,[from,to])
+ const query=`${range}&refresh=${version}`
  const {data,error,loading}=useResource<Snapshot>(`/reports/snapshot?${query}`)
- async function loadProfit(){setProfitError('');try{setProfit(await api<Profit[]>(`/reports/profit?${query}`))}catch(e){setProfitError(e instanceof Error?e.message:'تعذر تحميل تقرير الربح.') }}
+ async function loadProfit(){setProfitError('');try{setProfit(await api<Profit[]>(`/reports/profit?${range}`))}catch(e){setProfitError(e instanceof Error?e.message:'تعذر تحميل تقرير الربح.') }}
  return <section className="page-stack">
   <div className="page-head"><div><p className="eyebrow">المرحلة 6</p><h1>التقارير</h1><p>المبالغ مجمعة حسب العملة ولا يتم خلط العملات المختلفة في رقم واحد.</p></div></div>
   <div className="panel"><div className="form-grid"><label className="field"><span>من</span><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="field"><span>إلى</span><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><button className="primary" onClick={()=>setVersion(v=>v+1)}>تحديث</button>{canProfit&&<button onClick={()=>void loadProfit()}>تحميل الأرباح</button>}</div><ErrorBox text={error||profitError}/></div>
@@ -36,6 +38,6 @@ export function ReportsPage({canProfit}:{canProfit:boolean}){
  </section>
 }
 
-function ReportTable({title,headers,rows}:{title:string;headers:string[];rows:(string|number|JSX.Element)[][]}){
+function ReportTable({title,headers,rows}:{title:string;headers:string[];rows:ReactNode[][]}){
  return <div className="panel"><h2>{title}</h2>{rows.length===0?<p>لا توجد بيانات ضمن الفترة.</p>:<div className="table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j}>{c}</td>)}</tr>)}</tbody></table></div>}</div>
 }
