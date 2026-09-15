@@ -3,7 +3,9 @@
 INSERT INTO accounts(code,name,kind) VALUES
  ('3010','Owner contributions','EQUITY'),
  ('3100','Owner drawings','EQUITY'),
- ('5100','Operating expenses','EXPENSE')
+ ('4190','Cash overage','REVENUE'),
+ ('5100','Operating expenses','EXPENSE'),
+ ('5190','Cash shortage','EXPENSE')
 ON CONFLICT (code) DO NOTHING;
 
 CREATE TABLE expense_categories (
@@ -75,7 +77,7 @@ CREATE INDEX cash_adjustments_session_idx ON cash_adjustments(session_id,created
 
 ALTER TABLE journal_entries DROP CONSTRAINT journal_entries_source_type_check;
 ALTER TABLE journal_entries ADD CONSTRAINT journal_entries_source_type_check
- CHECK (source_type IN ('OPENING_STOCK','PURCHASE_RECEIPT','SUPPLIER_PAYMENT','PURCHASE_RETURN','SALE','CUSTOMER_PAYMENT','SALE_RETURN','EXPENSE','CASH_ADJUSTMENT'));
+ CHECK (source_type IN ('OPENING_STOCK','PURCHASE_RECEIPT','SUPPLIER_PAYMENT','PURCHASE_RETURN','SALE','CUSTOMER_PAYMENT','SALE_RETURN','EXPENSE','CASH_ADJUSTMENT','CASH_VARIANCE'));
 
 CREATE FUNCTION protect_cash_session() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
