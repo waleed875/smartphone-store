@@ -64,8 +64,10 @@ public class InventoryService {
         UUID batch=UUID.randomUUID(),journal=UUID.randomUUID();
         db.update("INSERT INTO opening_batches(id,idempotency_key,request_hash,variant_id,warehouse_id,quantity,total_cost,note,created_by) VALUES (?,?,?,?,?,?,?,?,?)",
           batch,key,hash,req.variantId(),req.warehouseId(),req.quantity(),total,req.note().strip(),actor.id());
-        db.update("INSERT INTO stock_balances(variant_id,warehouse_id,quantity,average_cost) VALUES (?,?,?,?)",
-          req.variantId(),req.warehouseId(),req.quantity(),average);
+        // V4 introduced exact aggregate stock value. New opening balances must populate it too;
+        // otherwise serialized sales would see zero inventory value and quantity sales would post zero COGS.
+        db.update("INSERT INTO stock_balances(variant_id,warehouse_id,quantity,average_cost,total_cost) VALUES (?,?,?,?,?)",
+          req.variantId(),req.warehouseId(),req.quantity(),average,total);
         if(serialized) for(Device unit:units) {
             UUID id=UUID.randomUUID();
             db.update("INSERT INTO inventory_serial_items(id,variant_id,warehouse_id,actual_cost,status) VALUES (?,?,?,?,'AVAILABLE')",id,req.variantId(),req.warehouseId(),unit.cost());
