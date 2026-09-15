@@ -61,10 +61,37 @@ CREATE TABLE sale_return_serial_items (
 ALTER TABLE stock_movements ADD COLUMN sale_return_line_id UUID REFERENCES sale_return_lines(id);
 CREATE INDEX stock_movements_sale_return_line_idx ON stock_movements(sale_return_line_id);
 
-ALTER TABLE customer_ledger_entries DROP CONSTRAINT customer_ledger_entries_source_type_check;
+-- V6 declared these constraints inline, so their generated names are database-version dependent.
+-- Resolve the actual constraints by definition rather than assuming PostgreSQL's generated name.
+DO $$
+DECLARE c RECORD;
+BEGIN
+ FOR c IN
+   SELECT conname
+   FROM pg_constraint
+   WHERE conrelid='customer_ledger_entries'::regclass
+     AND contype='c'
+     AND pg_get_constraintdef(oid) ILIKE '%source_type%'
+ LOOP
+   EXECUTE format('ALTER TABLE customer_ledger_entries DROP CONSTRAINT %I',c.conname);
+ END LOOP;
+END $$;
 ALTER TABLE customer_ledger_entries ADD CONSTRAINT customer_ledger_entries_source_type_check
  CHECK (source_type IN ('SALE','CUSTOMER_PAYMENT','SALE_RETURN'));
-ALTER TABLE customer_ledger_entries DROP CONSTRAINT customer_ledger_entries_source_id_key;
+
+DO $$
+DECLARE c RECORD;
+BEGIN
+ FOR c IN
+   SELECT conname
+   FROM pg_constraint
+   WHERE conrelid='customer_ledger_entries'::regclass
+     AND contype='u'
+     AND pg_get_constraintdef(oid) ILIKE '%(source_id)%'
+ LOOP
+   EXECUTE format('ALTER TABLE customer_ledger_entries DROP CONSTRAINT %I',c.conname);
+ END LOOP;
+END $$;
 CREATE UNIQUE INDEX customer_ledger_source_unique ON customer_ledger_entries(source_type,source_id);
 
 ALTER TABLE journal_entries DROP CONSTRAINT journal_entries_source_type_check;
