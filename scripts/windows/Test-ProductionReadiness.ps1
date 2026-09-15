@@ -10,6 +10,15 @@ param(
 Assert-LocalDatabaseHost $DbHost
 $failures = New-Object System.Collections.Generic.List[string]
 
+function Assert-LoopbackListener([int]$Port,[string]$Label) {
+    $listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+    $bad = @($listeners | Where-Object { $_.LocalAddress -notin @('127.0.0.1','::1') })
+    if ($bad.Count -gt 0) {
+        $addresses = ($bad | Select-Object -ExpandProperty LocalAddress -Unique) -join ', '
+        $failures.Add("$Label port $Port is listening beyond loopback: $addresses")
+    }
+}
+
 try {
     $java = (Get-Command java -ErrorAction Stop).Source
     $version = (& $java -version 2>&1 | Select-Object -First 1) -join ''
@@ -35,6 +44,8 @@ if ($psql -and (Test-Path $secretPath)) {
     } finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue; $password=$null }
 }
 
+Assert-LoopbackListener -Port $DbPort -Label 'PostgreSQL'
+
 $service = Get-Service -Name $ServiceId -ErrorAction SilentlyContinue
 if (-not $service) { Write-Warning "Windows service '$ServiceId' is not installed yet." }
 elseif ($service.Status -ne 'Running') { $failures.Add("Service $ServiceId is installed but not running.") }
@@ -43,6 +54,7 @@ else {
         $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8080/actuator/health' -TimeoutSec 3
         if ($health.status -ne 'UP') { $failures.Add('Backend health endpoint did not report UP.') }
     } catch { $failures.Add('Backend health endpoint is unreachable.') }
+    Assert-LoopbackListener -Port 8080 -Label 'Spring backend'
 }
 
 if ($failures.Count -gt 0) {
