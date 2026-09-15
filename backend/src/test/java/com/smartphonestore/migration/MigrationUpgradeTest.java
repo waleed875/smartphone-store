@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL",matches=".+")
 class MigrationUpgradeTest {
-    @Test void upgradesExistingV8SchemaToV9WithoutReset() throws Exception {
+    @Test void upgradesExistingV8SchemaToV10WithoutReset() throws Exception {
         String baseUrl=System.getenv("TEST_DB_URL");
         String user=System.getenv().getOrDefault("TEST_DB_USERNAME","postgres");
         String password=System.getenv().getOrDefault("TEST_DB_PASSWORD","postgres");
@@ -38,13 +38,25 @@ class MigrationUpgradeTest {
             try(Connection c=DriverManager.getConnection(url,user,password); Statement s=c.createStatement()){
                 try(ResultSet rs=s.executeQuery("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1")){
                     assertTrue(rs.next());
-                    assertEquals("9",rs.getString(1));
+                    assertEquals("10",rs.getString(1));
                 }
                 try(ResultSet rs=s.executeQuery("SELECT count(*) FROM qa_marker")){
                     assertTrue(rs.next());
                     assertEquals(1,rs.getInt(1));
                 }
                 try(ResultSet rs=s.executeQuery("SELECT to_regclass('auth_login_attempts') IS NOT NULL")){
+                    assertTrue(rs.next());
+                    assertTrue(rs.getBoolean(1));
+                }
+                try(ResultSet rs=s.executeQuery("SELECT to_regclass('warranty_cases') IS NOT NULL")){
+                    assertTrue(rs.next());
+                    assertTrue(rs.getBoolean(1));
+                }
+                try(ResultSet rs=s.executeQuery("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='product_variants' AND column_name='warranty_days')")){
+                    assertTrue(rs.next());
+                    assertTrue(rs.getBoolean(1));
+                }
+                try(ResultSet rs=s.executeQuery("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='sale_items' AND column_name='warranty_until')")){
                     assertTrue(rs.next());
                     assertTrue(rs.getBoolean(1));
                 }

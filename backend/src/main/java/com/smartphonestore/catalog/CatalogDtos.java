@@ -18,14 +18,25 @@ public final class CatalogDtos {
          @NotBlank @Size(max=80) String sku,
          @NotNull @PositiveOrZero @Digits(integer=14,fraction=4) BigDecimal salePrice,
          @NotNull @PositiveOrZero @Digits(integer=14,fraction=4) BigDecimal minimumPrice,
-         @Min(0) @Max(1000000) int reorderLevel) {}
+         @Min(0) @Max(1000000) int reorderLevel,
+         @Min(0) @Max(3650) int warrantyDays) {
+        public VariantRequest(String name,String sku,BigDecimal salePrice,BigDecimal minimumPrice,int reorderLevel) {
+            this(name,sku,salePrice,minimumPrice,reorderLevel,0);
+        }
+    }
     public record VariantUpdate(@NotBlank @Size(max=160) String name,
          @NotNull @PositiveOrZero @Digits(integer=14,fraction=4) BigDecimal salePrice,
          @NotNull @PositiveOrZero @Digits(integer=14,fraction=4) BigDecimal minimumPrice,
-         @Min(0) @Max(1000000) int reorderLevel, boolean active, @Min(0) long version) {}
+         @Min(0) @Max(1000000) int reorderLevel,
+         @Min(0) @Max(3650) int warrantyDays,
+         boolean active, @Min(0) long version) {
+        public VariantUpdate(String name,BigDecimal salePrice,BigDecimal minimumPrice,int reorderLevel,boolean active,long version) {
+            this(name,salePrice,minimumPrice,reorderLevel,0,active,version);
+        }
+    }
     public record BarcodeRequest(@NotBlank @Size(max=160) String value) {}
     public record Variant(UUID id, UUID productId, String productName, String name, String sku,
          String tracking, String brand, String category, String salePrice, String minimumPrice,
-         int reorderLevel, boolean active, long version, long quantity, List<String> barcodes) {}
+         int reorderLevel, int warrantyDays, boolean active, long version, long quantity, List<String> barcodes) {}
     public record Page<T>(List<T> items, long total, int page, int size) {}
 }
