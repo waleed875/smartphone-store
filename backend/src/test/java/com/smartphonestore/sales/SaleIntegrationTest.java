@@ -34,7 +34,7 @@ class SaleIntegrationTest {
     @Autowired CatalogService catalog; @Autowired InventoryService inventory; @Autowired SaleService sales; @Autowired CustomerService customers;
     @Autowired JdbcTemplate db; @Autowired UserRepository users;
     AuthenticatedUser actor; UUID cash;
-    @BeforeEach void setup(){var u=users.findByUsername("sales-owner").orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of());cash=db.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);}
+    @BeforeEach void setup(){var u=users.findAll().stream().findFirst().orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of());cash=db.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);}
     record F(Variant variant,UUID warehouse){}
     F quantity(int qty,String cost,String min){String tag=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("W "+tag),actor);var p=catalog.createProduct(new ProductRequest("P "+tag,null,null,Tracking.QUANTITY),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",tag,new BigDecimal("100"),new BigDecimal(min),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),qty,new BigDecimal(cost),"Opening",List.of()),actor);return new F(v,w.id());}
     static String imei(){String base="35"+String.format("%012d",ThreadLocalRandom.current().nextLong(1_000_000_000_000L));int sum=0;for(int i=0;i<14;i++){int n=base.charAt(i)-'0';if(i%2==1){n*=2;if(n>9)n-=9;}sum+=n;}return base+(10-sum%10)%10;}
