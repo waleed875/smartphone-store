@@ -19,9 +19,9 @@ public class ReportService {
     private final JdbcTemplate db;
     public ReportService(JdbcTemplate db){this.db=db;}
 
-    public ReportsSnapshot snapshot(Instant from, Instant to){
+    public ReportsSnapshot snapshot(Instant from, Instant to, boolean includeCosts){
         range(from,to);
-        return new ReportsSnapshot(sales(from,to),inventory(),receivables(),payables(),expenses(from,to),cash(from,to));
+        return new ReportsSnapshot(sales(from,to),inventory(includeCosts),receivables(),payables(),expenses(from,to),cash(from,to));
     }
 
     public List<SalesByCurrency> sales(Instant from,Instant to){
@@ -45,23 +45,23 @@ public class ReportService {
               SELECT currency,coalesce(sum(total),0) sales FROM sales WHERE completed_at>=? AND completed_at<? GROUP BY currency
             ), sale_cost AS (
               SELECT s.currency,coalesce(sum(i.cost_total),0) cogs FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.completed_at>=? AND s.completed_at<? GROUP BY s.currency
-            ), returns AS (
+            ), ret AS (
               SELECT currency,coalesce(sum(total),0) returns,coalesce(sum(cost_total),0) returned_cogs FROM sale_returns WHERE returned_at>=? AND returned_at<? GROUP BY currency
-            ), c AS (SELECT currency FROM revenue UNION SELECT currency FROM sale_cost UNION SELECT currency FROM returns)
+            ), c AS (SELECT currency FROM revenue UNION SELECT currency FROM sale_cost UNION SELECT currency FROM ret)
             SELECT c.currency,
-              coalesce(revenue.sales,0)-coalesce(returns.returns,0) net_revenue,
-              coalesce(sale_cost.cogs,0)-coalesce(returns.returned_cogs,0) net_cogs,
-              (coalesce(revenue.sales,0)-coalesce(returns.returns,0))-(coalesce(sale_cost.cogs,0)-coalesce(returns.returned_cogs,0)) gross_profit
-            FROM c LEFT JOIN revenue USING(currency) LEFT JOIN sale_cost USING(currency) LEFT JOIN returns USING(currency) ORDER BY c.currency
+              coalesce(revenue.sales,0)-coalesce(ret.returns,0) net_revenue,
+              coalesce(sale_cost.cogs,0)-coalesce(ret.returned_cogs,0) net_cogs,
+              (coalesce(revenue.sales,0)-coalesce(ret.returns,0))-(coalesce(sale_cost.cogs,0)-coalesce(ret.returned_cogs,0)) gross_profit
+            FROM c LEFT JOIN revenue USING(currency) LEFT JOIN sale_cost USING(currency) LEFT JOIN ret USING(currency) ORDER BY c.currency
             """,(rs,n)->new ProfitByCurrency(rs.getString(1),p(rs.getBigDecimal(2)),p(rs.getBigDecimal(3)),p(rs.getBigDecimal(4))),a,b,a,b,a,b);
     }
 
-    public List<InventoryByWarehouse> inventory(){
+    public List<InventoryByWarehouse> inventory(boolean includeCosts){
         return db.query("""
             SELECT w.id,w.name,coalesce(sum(sb.quantity),0),coalesce(sum(sb.total_cost),0)
             FROM warehouses w LEFT JOIN stock_balances sb ON sb.warehouse_id=w.id
             GROUP BY w.id,w.name ORDER BY w.name,w.id
-            """,(rs,n)->new InventoryByWarehouse(rs.getObject(1,UUID.class),rs.getString(2),rs.getLong(3),p(rs.getBigDecimal(4))));
+            """,(rs,n)->new InventoryByWarehouse(rs.getObject(1,UUID.class),rs.getString(2),rs.getLong(3),includeCosts?p(rs.getBigDecimal(4)):null));
     }
 
     public List<PartyBalance> receivables(){
