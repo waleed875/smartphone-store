@@ -19,6 +19,9 @@ CI يتحقق من:
 - Electron source syntax.
 - بناء NSIS x64 installer على Windows.
 - تثبيت NSIS فعليًا بصمت تحت Program Files والتحقق من `Smartphone Store.exe` وProductVersion و`resources/app.asar` ثم إزالة التثبيت بصمت.
+- أخذ نسخة PostgreSQL 18 بصيغة custom بواسطة `Backup-Database.ps1` والتحقق من SHA-256، ثم تغيير البيانات واستعادتها بواسطة `Restore-Database.ps1` والتأكد من رجوع البيانات الأصلية.
+- رفض الاستعادة عند وجود checksum غير صحيح قبل لمس قاعدة البيانات.
+- تشغيل Spring production profile بعد الاستعادة للتأكد أن القاعدة المستعادة قابلة للإقلاع وFlyway سليم.
 - تجميع release bundle كامل والتحقق من manifest وSHA-256 مع WinSW v2.12.0 المثبت الإصدار.
 
 Core GitHub Actions الخاصة بالـcheckout وJava وNode تستخدم إصدارات v5 المبنية على Node 24؛ تبقى artifact actions على v4 ضمن المسار المدعوم المستخدم حاليًا.
@@ -30,8 +33,8 @@ Core GitHub Actions الخاصة بالـcheckout وJava وNode تستخدم إ�
 - التحقق من طابعة/ماسح USB وكاميرا هاتف حقيقية.
 - شبكة Tailscale الفعلية وسياسة ACL/Grants الخاصة بالمتجر.
 - توقيع Authenticode للمثبت والخادم؛ المثبت الحالي unsigned.
-- اختبار استعادة نسخة احتياطية على بيانات المتجر الحقيقية قبل الإطلاق.
+- تجربة Disaster Recovery على نسخة من بيانات المتجر الفعلية وعلى جهاز Windows فعلي قبل الإطلاق العام.
 
 ## قرار الإصدار
 
-يمكن إنتاج حزمة Release Candidate من CI، وأصبح مسار تثبيت/إزالة مثبت سطح المكتب مغطى آليًا على `windows-latest`. لا تُسمى Public Production Release قبل نجاح اختبار واجهة Windows تفاعلي على جهاز فعلي، اختبار النسخ/الاستعادة، اختبار الهاتف، وإضافة Code Signing موثوق للمثبت.
+يمكن إنتاج حزمة Release Candidate من CI. مسار تثبيت/إزالة سطح المكتب ومسار Backup → Restore على PostgreSQL 18 أصبحا مغطّيين آليًا. لا تُسمى Public Production Release قبل نجاح تجربة جهاز Windows فعلية تشمل إعادة التشغيل والطباعة/الكاميرا، تجربة استعادة على نسخة من بيانات المتجر الحقيقية، اختبار الهاتف/Tailscale، وإضافة Code Signing موثوق للمثبت.
