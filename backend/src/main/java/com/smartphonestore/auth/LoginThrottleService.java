@@ -10,8 +10,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 import java.util.HexFormat;
 import java.util.Map;
 
@@ -80,7 +83,7 @@ public class LoginThrottleService {
             return;
         }
         Map<String,Object> row = rows.getFirst();
-        Instant last = ((java.sql.Timestamp) row.get("last_failed_at")).toInstant();
+        Instant last = toInstant(row.get("last_failed_at"));
         boolean expiredWindow = last.isBefore(now.minus(window));
         failures = expiredWindow ? 1 : ((Number) row.get("failures")).intValue() + 1;
         first = expiredWindow ? now : null;
@@ -95,8 +98,17 @@ public class LoginThrottleService {
 
     private Instant blockedUntil(String scopeHash) {
         var rows = db.queryForList("SELECT blocked_until FROM auth_login_attempts WHERE scope_hash=?", scopeHash);
-        if (rows.isEmpty() || rows.getFirst().get("blocked_until") == null) return null;
-        return ((java.sql.Timestamp) rows.getFirst().get("blocked_until")).toInstant();
+        if (rows.isEmpty()) return null;
+        return toInstant(rows.getFirst().get("blocked_until"));
+    }
+
+    private Instant toInstant(Object value) {
+        if (value == null) return null;
+        if (value instanceof Instant instant) return instant;
+        if (value instanceof Timestamp timestamp) return timestamp.toInstant();
+        if (value instanceof OffsetDateTime offsetDateTime) return offsetDateTime.toInstant();
+        if (value instanceof ZonedDateTime zonedDateTime) return zonedDateTime.toInstant();
+        throw new IllegalStateException("Unsupported database timestamp type: " + value.getClass().getName());
     }
 
     private Instant later(Instant a, Instant b) {
