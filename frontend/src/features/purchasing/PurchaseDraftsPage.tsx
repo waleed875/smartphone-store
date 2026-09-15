@@ -13,7 +13,7 @@ export function PurchaseDraftsPage({canEdit,canApprove}:{canEdit:boolean;canAppr
   const [create,setCreate]=useState(false),[selected,setSelected]=useState<string>(),[notice,setNotice]=useState('')
   const term=useDebounce(q)
   const result=useResource<Page<DraftHeader>>(`/purchase-drafts?q=${encodeURIComponent(term)}&status=${status}&page=${page}&size=25`)
-  function updated(text=p.saved){setCreate(false);setSelected(undefined);setNotice(text);result.reload()}
+  function updated(text:string=p.saved){setCreate(false);setSelected(undefined);setNotice(text);result.reload()}
   const label=(s:DraftHeader['status'])=>s==='DRAFT'?p.draft:s==='CANCELLED'?p.cancelled:p.received
   return <section className="purchasing"><div className="purchase-heading"><div><h1>{p.purchases}</h1></div>{canEdit&&<button className="primary" onClick={()=>setCreate(true)}>+ {p.addDraft}</button>}</div><Notice/>
     <p className="purchase-success" role="status">{notice}</p><div className="purchase-toolbar"><input aria-label={p.search} placeholder={p.search} maxLength={160} value={q} onChange={e=>{setQ(e.target.value);setPage(0)}}/>
