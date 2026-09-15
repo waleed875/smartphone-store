@@ -1,16 +1,17 @@
 param(
-    [string]$InstallDir = (Join-Path $env:ProgramData 'SmartphoneStore'),
+    [string]$InstallDir = $(if ($env:ProgramData) { Join-Path $env:ProgramData 'SmartphoneStore' } else { Join-Path $HOME '.smartphone-store' }),
     [string]$DbHost = '127.0.0.1',
     [int]$DbPort = 5432,
     [string]$DbName = 'smartphone_store',
     [string]$DbUser = 'smartphone_store',
-    [int]$RetentionDays = 30
+    [int]$RetentionDays = 30,
+    [string]$PgDumpPath = ''
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Assert-LocalDatabaseHost $DbHost
 if ($RetentionDays -lt 1 -or $RetentionDays -gt 3650) { throw 'RetentionDays must be between 1 and 3650.' }
 
-$pgDump = Find-PostgresTool 'pg_dump'
+$pgDump = if ([string]::IsNullOrWhiteSpace($PgDumpPath)) { Find-PostgresTool 'pg_dump' } else { (Resolve-Path $PgDumpPath).Path }
 $password = Read-DbPassword $InstallDir
 $backupDir = Join-Path $InstallDir 'backups'
 New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
