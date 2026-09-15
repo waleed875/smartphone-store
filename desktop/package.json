@@ -1,0 +1,14 @@
+{
+  "name": "smartphone-store-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "start:dev": "cross-env APP_SERVER_URL=http://127.0.0.1:5173 electron ."
+  },
+  "devDependencies": {
+    "cross-env": "10.0.0",
+    "electron": "44.3.0"
+  }
+}

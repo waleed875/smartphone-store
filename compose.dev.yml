@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: smartphone_store
+      POSTGRES_USER: smartphone_store
+      POSTGRES_PASSWORD: smartphone_store
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - smartphone_store_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartphone_store -d smartphone_store"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  smartphone_store_pgdata:

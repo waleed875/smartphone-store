@@ -1,0 +1,42 @@
+package com.smartphonestore.auth;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @PostMapping("/login")
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        return authService.login(request, clientIp(httpRequest));
+    }
+
+    @PostMapping("/refresh")
+    public AuthResponse refresh(@Valid @RequestBody RefreshRequest request, HttpServletRequest httpRequest) {
+        return authService.refresh(request, clientIp(httpRequest));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletRequest request) {
+        authService.logout(BearerTokenAuthenticationFilter.extractBearer(request), clientIp(request));
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me")
+    public AuthenticatedUser me(Authentication authentication) {
+        return (AuthenticatedUser) authentication.getPrincipal();
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        return request.getRemoteAddr();
+    }
+}

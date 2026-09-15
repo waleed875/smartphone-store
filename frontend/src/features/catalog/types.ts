@@ -1,0 +1,9 @@
+export type Named = {id:string; name:string}
+export type Masters = {brands:Named[];categories:Named[];warehouses:Named[]}
+export type Product = {id:string;name:string;brandId?:string;categoryId?:string;tracking:'SERIALIZED'|'QUANTITY'}
+export type Variant = {id:string;productId:string;productName:string;name:string;sku:string;tracking:'SERIALIZED'|'QUANTITY';brand?:string;category?:string;salePrice:string;minimumPrice:string;reorderLevel:number;active:boolean;version:number;quantity:number;barcodes:string[]}
+export type Page<T> = {items:T[];total:number;page:number;size:number}
+export type Balance = {variantId:string;warehouseId:string;productName:string;variantName:string;sku:string;tracking:string;warehouseName:string;quantity:number;reorderLevel:number;averageCost?:string}
+export type SerialItem = {id:string;variantId:string;productName:string;variantName:string;warehouseName:string;status:string;imei1?:string;imei2?:string;serialNumber?:string;actualCost?:string;receivedAt:string}
+export type Movement = {id:string;productName:string;variantName:string;warehouseName:string;type:string;quantityDelta:number;unitCost?:string;serialItemId?:string;referenceId?:string;createdAt:string}
+export type Summary = {products:number;variants:number;availablePieces:number;serializedPieces:number;lowStockVariants:number;inventoryValue?:string}

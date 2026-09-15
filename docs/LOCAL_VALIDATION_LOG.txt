@@ -1,0 +1,5 @@
+PASS: 26 dependency-free domain checks.
+Java syntax: 43 files, 0 errors (parse only; no dependency resolution).
+TypeScript/TSX syntax: 18 files, 0 errors (NOT full dependency-aware typecheck).
+PASS: Electron main syntax.
+PASS: Electron preload syntax.
