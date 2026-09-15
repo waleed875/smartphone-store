@@ -3,7 +3,7 @@ package com.smartphonestore.finance;
 import com.smartphonestore.auth.AuthenticatedUser;
 import com.smartphonestore.catalog.CatalogDtos.Page;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -34,7 +34,7 @@ public class FinanceController {
 
  @GetMapping("/finance/cash-sessions/open")
  @PreAuthorize("hasAuthority('CASH_SESSION') or hasAuthority('CASH_MANAGE')")
- public CashSessionView openSession(@RequestParam String currency){return service.openSession(currency);}
+ public ResponseEntity<CashSessionView> openSession(@RequestParam String currency){var session=service.openSession(currency);return session==null?ResponseEntity.noContent().build():ResponseEntity.ok(session);}
 
  @PostMapping("/finance/cash-sessions/open") @ResponseStatus(HttpStatus.CREATED)
  @PreAuthorize("hasAuthority('CASH_SESSION')")
