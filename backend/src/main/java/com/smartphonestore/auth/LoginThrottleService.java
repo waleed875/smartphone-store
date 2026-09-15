@@ -22,6 +22,7 @@ public class LoginThrottleService {
     private final int ipThreshold;
     private final Duration window;
     private final Duration blockDuration;
+    private final Duration retention;
 
     public LoginThrottleService(
             JdbcTemplate db,
@@ -38,6 +39,7 @@ public class LoginThrottleService {
         this.ipThreshold = ipThreshold;
         this.window = Duration.ofMinutes(windowMinutes);
         this.blockDuration = Duration.ofMinutes(blockMinutes);
+        this.retention = Duration.ofMinutes(Math.max(windowMinutes, blockMinutes) * 2);
     }
 
     @Transactional(readOnly = true)
@@ -53,18 +55,20 @@ public class LoginThrottleService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailure(String normalizedUsername, String ipAddress) {
-        record(hash("account", normalizedUsername), accountThreshold);
-        record(hash("ip", safeIp(ipAddress)), ipThreshold);
+        Instant now = Instant.now();
+        db.update("DELETE FROM auth_login_attempts WHERE last_failed_at < ? AND (blocked_until IS NULL OR blocked_until < ?)",
+                now.minus(retention), now);
+        record(hash("account", normalizedUsername), accountThreshold, now);
+        record(hash("ip", safeIp(ipAddress)), ipThreshold, now);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void recordSuccess(String normalizedUsername) {
         db.update("DELETE FROM auth_login_attempts WHERE scope_hash=?", hash("account", normalizedUsername));
     }
 
-    private void record(String scopeHash, int threshold) {
+    private void record(String scopeHash, int threshold, Instant now) {
         db.query("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", rs -> {}, "login:" + scopeHash);
-        Instant now = Instant.now();
         var rows = db.queryForList("SELECT failures,last_failed_at FROM auth_login_attempts WHERE scope_hash=? FOR UPDATE", scopeHash);
         int failures;
         Instant first;
