@@ -1,0 +1,192 @@
+name: Backup restore smoke
+
+on:
+  push:
+    branches: [main, develop, 'feature/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-restore-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup-restore-postgres18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: smartphone_store_restore_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d smartphone_store_restore_test"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Build production application
+        run: |
+          set -euo pipefail
+          cd frontend
+          npm ci --no-audit --no-fund
+          npm run build
+          cd ../backend
+          mvn -B -ntp -DskipTests package
+
+      - name: Prepare PostgreSQL 18 client wrappers and secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.ci-backup-smoke/secrets" "$GITHUB_WORKSPACE/.ci-tools"
+          printf '%s' 'isolated-ci-only' > "$GITHUB_WORKSPACE/.ci-backup-smoke/secrets/DB_PASSWORD"
+          cat > "$GITHUB_WORKSPACE/.ci-tools/pg_dump" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec docker run --rm --network host -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" -e PGPASSWORD postgres:18 pg_dump "$@"
+          EOF
+          cat > "$GITHUB_WORKSPACE/.ci-tools/pg_restore" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          exec docker run --rm --network host -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" -e PGPASSWORD postgres:18 pg_restore "$@"
+          EOF
+          chmod +x "$GITHUB_WORKSPACE/.ci-tools/pg_dump" "$GITHUB_WORKSPACE/.ci-tools/pg_restore"
+
+      - name: Initialize schema through production Flyway
+        shell: bash
+        env:
+          DB_URL: jdbc:postgresql://127.0.0.1:5432/smartphone_store_restore_test
+          DB_USERNAME: postgres
+          DB_PASSWORD: isolated-ci-only
+          APP_BOOTSTRAP_ADMIN_USERNAME: restore_admin
+          APP_BOOTSTRAP_ADMIN_DISPLAY_NAME: Restore Smoke Owner
+          APP_BOOTSTRAP_ADMIN_PASSWORD: RestoreSmokeOwner123!
+          SERVER_PORT: '18082'
+        run: |
+          set -euo pipefail
+          JAR=$(find backend/target -maxdepth 1 -name '*.jar' -type f ! -name '*.original' | head -n 1)
+          test -n "$JAR"
+          java -jar "$JAR" --spring.profiles.active=prod > /tmp/backup-restore-bootstrap.log 2>&1 &
+          PID=$!
+          cleanup() { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for i in $(seq 1 60); do
+            if ! kill -0 "$PID" 2>/dev/null; then cat /tmp/backup-restore-bootstrap.log; exit 1; fi
+            if curl --fail --silent http://127.0.0.1:18082/actuator/health | grep -q '"status":"UP"'; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:18082/actuator/health | grep -q '"status":"UP"'
+          cleanup
+          trap - EXIT
+
+      - name: Seed restore probe and create production backup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PGPASSWORD = 'isolated-ci-only'
+          docker run --rm --network host -e PGPASSWORD postgres:18 psql -h 127.0.0.1 -p 5432 -U postgres -d smartphone_store_restore_test -v ON_ERROR_STOP=1 -c "CREATE TABLE backup_restore_probe (id integer PRIMARY KEY, marker text NOT NULL); INSERT INTO backup_restore_probe VALUES (1, 'before-backup');"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to seed backup restore probe.' }
+
+          ./scripts/windows/Backup-Database.ps1 `
+            -InstallDir "$env:GITHUB_WORKSPACE/.ci-backup-smoke" `
+            -DbHost '127.0.0.1' -DbPort 5432 `
+            -DbName 'smartphone_store_restore_test' -DbUser 'postgres' `
+            -RetentionDays 30 -PgDumpPath "$env:GITHUB_WORKSPACE/.ci-tools/pg_dump"
+
+          $backup = Get-ChildItem "$env:GITHUB_WORKSPACE/.ci-backup-smoke/backups" -Filter '*.dump' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $backup -or $backup.Length -lt 1024) { throw 'Backup dump was not created or is unexpectedly small.' }
+          $hashFile = "$($backup.FullName).sha256"
+          if (-not (Test-Path $hashFile)) { throw 'Backup checksum sidecar is missing.' }
+          $expected = ((Get-Content $hashFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash -Algorithm SHA256 $backup.FullName).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw 'Fresh backup checksum verification failed.' }
+          "BACKUP_PATH=$($backup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Reject corrupted checksum before restore
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PGPASSWORD = 'isolated-ci-only'
+          docker run --rm --network host -e PGPASSWORD postgres:18 psql -h 127.0.0.1 -p 5432 -U postgres -d smartphone_store_restore_test -v ON_ERROR_STOP=1 -c "UPDATE backup_restore_probe SET marker='after-backup' WHERE id=1;"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to mutate restore probe.' }
+
+          $hashFile = "$env:BACKUP_PATH.sha256"
+          $goodHash = Get-Content $hashFile -Raw
+          try {
+            [IO.File]::WriteAllText($hashFile, (('0' * 64) + '  ' + [IO.Path]::GetFileName($env:BACKUP_PATH) + "`n"), (New-Object Text.UTF8Encoding($false)))
+            $rejected = $false
+            try {
+              ./scripts/windows/Restore-Database.ps1 -BackupPath $env:BACKUP_PATH `
+                -InstallDir "$env:GITHUB_WORKSPACE/.ci-backup-smoke" `
+                -DbHost '127.0.0.1' -DbPort 5432 -DbName 'smartphone_store_restore_test' -DbUser 'postgres' `
+                -SkipPreRestoreBackup -ConfirmRestore -SkipServiceControl `
+                -PgRestorePath "$env:GITHUB_WORKSPACE/.ci-tools/pg_restore"
+            } catch {
+              if ($_.Exception.Message -notmatch 'checksum') { throw }
+              $rejected = $true
+            }
+            if (-not $rejected) { throw 'Restore did not reject an invalid checksum.' }
+          } finally {
+            [IO.File]::WriteAllText($hashFile, $goodHash, (New-Object Text.UTF8Encoding($false)))
+          }
+
+          $marker = docker run --rm --network host -e PGPASSWORD postgres:18 psql -h 127.0.0.1 -p 5432 -U postgres -d smartphone_store_restore_test -Atqc "SELECT marker FROM backup_restore_probe WHERE id=1"
+          if ($LASTEXITCODE -ne 0 -or $marker.Trim() -ne 'after-backup') { throw 'Database changed during rejected restore.' }
+
+      - name: Restore backup and verify data integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/windows/Restore-Database.ps1 -BackupPath $env:BACKUP_PATH `
+            -InstallDir "$env:GITHUB_WORKSPACE/.ci-backup-smoke" `
+            -DbHost '127.0.0.1' -DbPort 5432 -DbName 'smartphone_store_restore_test' -DbUser 'postgres' `
+            -SkipPreRestoreBackup -ConfirmRestore -SkipServiceControl `
+            -PgRestorePath "$env:GITHUB_WORKSPACE/.ci-tools/pg_restore"
+
+          $env:PGPASSWORD = 'isolated-ci-only'
+          $marker = docker run --rm --network host -e PGPASSWORD postgres:18 psql -h 127.0.0.1 -p 5432 -U postgres -d smartphone_store_restore_test -Atqc "SELECT marker FROM backup_restore_probe WHERE id=1"
+          if ($LASTEXITCODE -ne 0 -or $marker.Trim() -ne 'before-backup') { throw "Restored probe mismatch: $marker" }
+          $count = docker run --rm --network host -e PGPASSWORD postgres:18 psql -h 127.0.0.1 -p 5432 -U postgres -d smartphone_store_restore_test -Atqc "SELECT count(*) FROM backup_restore_probe"
+          if ($LASTEXITCODE -ne 0 -or $count.Trim() -ne '1') { throw "Unexpected restored probe count: $count" }
+          $flyway = docker run --rm --network host -e PGPASSWORD postgres:18 psql -h 127.0.0.1 -p 5432 -U postgres -d smartphone_store_restore_test -Atqc 'SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1'
+          if ($LASTEXITCODE -ne 0 -or $flyway.Trim() -ne '10') { throw "Unexpected restored Flyway version: $flyway" }
+
+      - name: Boot production application from restored database
+        shell: bash
+        env:
+          DB_URL: jdbc:postgresql://127.0.0.1:5432/smartphone_store_restore_test
+          DB_USERNAME: postgres
+          DB_PASSWORD: isolated-ci-only
+          APP_BOOTSTRAP_ADMIN_USERNAME: restore_admin
+          APP_BOOTSTRAP_ADMIN_DISPLAY_NAME: Restore Smoke Owner
+          APP_BOOTSTRAP_ADMIN_PASSWORD: RestoreSmokeOwner123!
+          SERVER_PORT: '18083'
+        run: |
+          set -euo pipefail
+          JAR=$(find backend/target -maxdepth 1 -name '*.jar' -type f ! -name '*.original' | head -n 1)
+          java -jar "$JAR" --spring.profiles.active=prod > /tmp/backup-restore-restored.log 2>&1 &
+          PID=$!
+          cleanup() { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+          for i in $(seq 1 60); do
+            if ! kill -0 "$PID" 2>/dev/null; then cat /tmp/backup-restore-restored.log; exit 1; fi
+            if curl --fail --silent http://127.0.0.1:18083/actuator/health | grep -q '"status":"UP"'; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/backup-restore-restored.log
+          exit 1
