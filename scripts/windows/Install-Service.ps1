@@ -30,11 +30,9 @@ $xml = @"
   <arguments>-jar &quot;$(XmlEscape $appJar)&quot; --spring.profiles.active=prod --spring.config.import=configtree:$(XmlEscape $secretDirUri)</arguments>
   <workingdirectory>$(XmlEscape $InstallDir)</workingdirectory>
   <logpath>$(XmlEscape $logsDir)</logpath>
-  <log mode="roll-by-size-time">
-    <sizeThreshold>10485760</sizeThreshold>
-    <pattern>yyyyMMdd</pattern>
-    <autoRollAtTime>00:00:00</autoRollAtTime>
-    <zipOlderThanNumDays>14</zipOlderThanNumDays>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>14</keepFiles>
   </log>
   <onfailure action="restart" delay="10 sec"/>
   <resetfailure>1 hour</resetfailure>
