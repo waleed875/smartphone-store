@@ -141,3 +141,39 @@ jobs:
           path: desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe
           if-no-files-found: error
           retention-days: 7
+  release-bundle-smoke:
+    needs: [application, windows-installer]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smartphone-store-server-1.2.0
+          path: ci-artifacts/server
+      - uses: actions/download-artifact@v4
+        with:
+          name: smartphone-store-desktop-installer-1.2.0
+          path: ci-artifacts/desktop
+      - name: Download pinned WinSW
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ci-artifacts/tools | Out-Null
+          Invoke-WebRequest -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe' -OutFile 'ci-artifacts/tools/WinSW-x64.exe'
+          if ((Get-Item 'ci-artifacts/tools/WinSW-x64.exe').Length -ne 18243033) { throw 'Unexpected WinSW binary size.' }
+      - name: Assemble and validate release bundle
+        shell: pwsh
+        run: |
+          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './ci-artifacts/server/smartphone-store-backend-1.2.0.jar' -DesktopInstaller './ci-artifacts/desktop/SmartphoneStore-Desktop-1.2.0-Setup.exe' -WinSwPath './ci-artifacts/tools/WinSW-x64.exe' -Version '1.2.0' -OutputDir './ci-release-bundle'
+          $manifest = Get-Content './ci-release-bundle/release-manifest.json' -Raw | ConvertFrom-Json
+          if ($manifest.version -ne '1.2.0' -or $manifest.architecture -ne 'x64' -or $manifest.signed -ne $false) { throw 'Release manifest validation failed.' }
+          $hashes = Get-Content './ci-release-bundle/SHA256SUMS.txt'
+          if ($hashes.Count -lt 8) { throw 'Release bundle checksum inventory is unexpectedly small.' }
+          Compress-Archive -Path './ci-release-bundle/*' -DestinationPath './SmartphoneStore-1.2.0-Windows-x64.zip'
+          if ((Get-Item './SmartphoneStore-1.2.0-Windows-x64.zip').Length -lt 1000000) { throw 'Release ZIP is unexpectedly small.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartphone-store-release-bundle-smoke-1.2.0
+          path: SmartphoneStore-1.2.0-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
