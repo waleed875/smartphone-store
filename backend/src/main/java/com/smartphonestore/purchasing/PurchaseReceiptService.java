@@ -46,18 +46,18 @@ public class PurchaseReceiptService {
     }
     private void identifier(UUID item,String kind,int slot,String value){if(value!=null)db.update("INSERT INTO serial_identifiers(id,serial_item_id,kind,slot,value) VALUES (?,?,?,?,?)",UUID.randomUUID(),item,kind,slot,value);}
     private BigDecimal share(BigDecimal discount,BigDecimal gross,BigDecimal subtotal,boolean last,BigDecimal allocated){if(last)return discount.subtract(allocated);return discount.multiply(gross).divide(subtotal,4,RoundingMode.HALF_UP);}
-    private void stock(Line l,Header h,BigDecimal net,List<Unit> units,AuthenticatedUser actor){
+    private void stock(Line l,Header h,UUID receiptLine,BigDecimal net,List<Unit> units,AuthenticatedUser actor){
       BigDecimal avg=net.divide(BigDecimal.valueOf(l.quantity()),8,RoundingMode.HALF_UP);
       db.update("INSERT INTO stock_balances(variant_id,warehouse_id,quantity,average_cost,total_cost) VALUES (?,?,?,?,?) ON CONFLICT(variant_id,warehouse_id) DO UPDATE SET total_cost=stock_balances.total_cost+EXCLUDED.total_cost,quantity=stock_balances.quantity+EXCLUDED.quantity,average_cost=(stock_balances.total_cost+EXCLUDED.total_cost)/(stock_balances.quantity+EXCLUDED.quantity),version=stock_balances.version+1",
         l.variant(),h.warehouse(),l.quantity(),avg,net);
       if(l.tracking().equals("SERIALIZED")){
         BigDecimal base=net.divide(BigDecimal.valueOf(l.quantity()),4,RoundingMode.DOWN),used=BigDecimal.ZERO;
         for(int i=0;i<units.size();i++){Unit u=units.get(i);BigDecimal cost=i==units.size()-1?net.subtract(used):base;used=used.add(cost);UUID item=UUID.randomUUID();
-          db.update("INSERT INTO inventory_serial_items(id,variant_id,warehouse_id,actual_cost,status) VALUES (?,?,?,?,'AVAILABLE')",item,l.variant(),h.warehouse(),cost);
+          db.update("INSERT INTO inventory_serial_items(id,variant_id,warehouse_id,actual_cost,status,purchase_receipt_line_id) VALUES (?,?,?,?,'AVAILABLE',?)",item,l.variant(),h.warehouse(),cost,receiptLine);
           identifier(item,"IMEI",1,u.imei1());identifier(item,"IMEI",2,u.imei2());identifier(item,"SERIAL",1,u.serial());
-          db.update("INSERT INTO stock_movements(id,variant_id,warehouse_id,serial_item_id,movement_type,quantity_delta,unit_cost,created_by) VALUES (?,?,?,?,'PURCHASE',1,?,?)",UUID.randomUUID(),l.variant(),h.warehouse(),item,cost,actor.id());
+          db.update("INSERT INTO stock_movements(id,variant_id,warehouse_id,serial_item_id,purchase_receipt_line_id,movement_type,quantity_delta,unit_cost,created_by) VALUES (?,?,?,?,?,'PURCHASE',1,?,?)",UUID.randomUUID(),l.variant(),h.warehouse(),item,receiptLine,cost,actor.id());
         }
-      }else db.update("INSERT INTO stock_movements(id,variant_id,warehouse_id,movement_type,quantity_delta,unit_cost,created_by) VALUES (?,?,?,'PURCHASE',?,?,?)",UUID.randomUUID(),l.variant(),h.warehouse(),l.quantity(),avg,actor.id());
+      }else db.update("INSERT INTO stock_movements(id,variant_id,warehouse_id,purchase_receipt_line_id,movement_type,quantity_delta,unit_cost,created_by) VALUES (?,?,?,?,'PURCHASE',?,?,?)",UUID.randomUUID(),l.variant(),h.warehouse(),receiptLine,l.quantity(),avg,actor.id());
     }
     @Transactional
     public ReceiptResult receive(UUID draftId,UUID key,ReceiveRequest request,AuthenticatedUser actor){
@@ -68,8 +68,8 @@ public class PurchaseReceiptService {
       List<Line> lines=lines(draftId);Map<UUID,List<Unit>> serials=serials(request,lines);UUID receipt=UUID.randomUUID();long seq=db.queryForObject("SELECT nextval('purchase_receipt_number_seq')",Long.class);String number="PR-"+String.format(Locale.ROOT,"%06d",seq);
       db.update("INSERT INTO purchase_receipts(id,receipt_number,draft_id,supplier_id,warehouse_id,currency,total,idempotency_key,request_hash,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)",receipt,number,draftId,h.supplier(),h.warehouse(),h.currency(),h.total(),key,fingerprint,actor.id());
       BigDecimal allocated=BigDecimal.ZERO,netSum=BigDecimal.ZERO;
-      for(int i=0;i<lines.size();i++){Line l=lines.get(i);BigDecimal d=share(h.discount(),l.gross(),h.subtotal(),i==lines.size()-1,allocated);allocated=allocated.add(d);BigDecimal net=l.gross().subtract(d);netSum=netSum.add(net);
-        db.update("INSERT INTO purchase_receipt_lines(id,receipt_id,draft_line_id,variant_id,quantity,gross_total,discount_share,net_total) VALUES (?,?,?,?,?,?,?,?)",UUID.randomUUID(),receipt,l.id(),l.variant(),l.quantity(),l.gross(),d,net);stock(l,h,net,serials.get(l.variant()),actor);}
+      for(int i=0;i<lines.size();i++){Line l=lines.get(i);BigDecimal d=share(h.discount(),l.gross(),h.subtotal(),i==lines.size()-1,allocated);allocated=allocated.add(d);BigDecimal net=l.gross().subtract(d);netSum=netSum.add(net);UUID receiptLine=UUID.randomUUID();
+        db.update("INSERT INTO purchase_receipt_lines(id,receipt_id,draft_line_id,variant_id,quantity,gross_total,discount_share,net_total) VALUES (?,?,?,?,?,?,?,?)",receiptLine,receipt,l.id(),l.variant(),l.quantity(),l.gross(),d,net);stock(l,h,receiptLine,net,serials.get(l.variant()),actor);}
       if(netSum.compareTo(h.total())!=0)throw new IllegalStateException("Purchase allocation mismatch");
       db.update("INSERT INTO supplier_ledger_entries(id,supplier_id,source_type,source_id,debit,credit,currency,created_by) VALUES (?,?,'PURCHASE_RECEIPT',?,0,?,?,?)",UUID.randomUUID(),h.supplier(),receipt,h.total(),h.currency(),actor.id());
       UUID journal=UUID.randomUUID();db.update("INSERT INTO journal_entries(id,source_type,source_id,created_by) VALUES (?,'PURCHASE_RECEIPT',?,?)",journal,receipt,actor.id());
