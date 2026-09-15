@@ -1,26 +1,41 @@
 name: Build Windows release
+
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/windows/**'
+      - 'desktop/**'
+      - 'backend/pom.xml'
+      - 'frontend/**'
+      - 'docs/WINDOWS_PRODUCTION.md'
+      - 'docs/TAILSCALE_REMOTE_ACCESS.md'
+      - 'docs/SECURITY_RELEASE_GATE.md'
+
 permissions:
   contents: write
+
 jobs:
   windows-release:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
-      - name: Validate release version
+
+      - name: Validate and expose release version
+        id: version
         shell: pwsh
         run: |
           $desktop = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
@@ -28,17 +43,25 @@ jobs:
           $backend = $pom.project.version
           if ($desktop -ne $backend) { throw "Desktop version $desktop does not match backend version $backend" }
           if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "v$desktop") { throw "Tag must be v$desktop" }
+          "version=$desktop" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "RELEASE_VERSION=$desktop" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "SERVER_JAR=smartphone-store-backend-$desktop.jar" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "DESKTOP_INSTALLER=SmartphoneStore-Desktop-$desktop-Setup.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_ZIP=SmartphoneStore-$desktop-Windows-x64.zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Build Arabic frontend
         working-directory: frontend
         shell: pwsh
         run: |
           if (Test-Path package-lock.json) { npm ci --no-audit --no-fund } else { npm install --no-audit --no-fund }
           npm run build
+
       - name: Build backend JAR
         working-directory: backend
         shell: pwsh
         run: mvn -B -ntp -DskipTests package
-      - name: Build unsigned desktop installer
+
+      - name: Build desktop installer
         working-directory: desktop
         shell: pwsh
         env:
@@ -46,6 +69,43 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run dist:win
+
+      - name: Sign installer when code-signing credentials are configured
+        shell: pwsh
+        env:
+          WINDOWS_CODE_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_CODE_SIGNING_PFX_BASE64 }}
+          WINDOWS_CODE_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Resolve-Path (Join-Path 'desktop/dist' $env:DESKTOP_INSTALLER)).Path
+          $signed = $false
+          $hasCertificate = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CODE_SIGNING_PFX_BASE64)
+          $hasPassword = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CODE_SIGNING_PFX_PASSWORD)
+          if ($hasCertificate -xor $hasPassword) {
+            throw 'Configure both WINDOWS_CODE_SIGNING_PFX_BASE64 and WINDOWS_CODE_SIGNING_PFX_PASSWORD, or neither.'
+          }
+          if ($hasCertificate) {
+            $pfx = Join-Path $env:RUNNER_TEMP 'smartphone-store-code-signing.pfx'
+            try {
+              [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CODE_SIGNING_PFX_BASE64))
+              $kitsRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+              $signtool = Get-ChildItem $kitsRoot -Recurse -Filter signtool.exe -File | Where-Object { $_.FullName -match '[\\/]x64[\\/]signtool\.exe$' } | Sort-Object FullName -Descending | Select-Object -First 1
+              if (-not $signtool) { throw 'signtool.exe x64 was not found on the Windows runner.' }
+              & $signtool.FullName sign /fd SHA256 /tr 'http://timestamp.digicert.com' /td SHA256 /f $pfx /p $env:WINDOWS_CODE_SIGNING_PFX_PASSWORD $installer
+              if ($LASTEXITCODE -ne 0) { throw 'Authenticode signing failed.' }
+              & $signtool.FullName verify /pa /all $installer
+              if ($LASTEXITCODE -ne 0) { throw 'Authenticode verification failed.' }
+              $signature = Get-AuthenticodeSignature $installer
+              if ($signature.Status -ne 'Valid') { throw "Installer signature status is $($signature.Status), expected Valid." }
+              $signed = $true
+            } finally {
+              if (Test-Path $pfx) { Remove-Item $pfx -Force }
+            }
+          } else {
+            Write-Host 'No code-signing certificate configured; producing an explicitly unsigned release candidate.'
+          }
+          "INSTALLER_SIGNED=$($signed.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Download pinned WinSW service wrapper
         shell: pwsh
         run: |
@@ -53,27 +113,48 @@ jobs:
           Invoke-WebRequest -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe' -OutFile 'build-tools/WinSW-x64.exe'
           $expectedSize = 18243033
           if ((Get-Item 'build-tools/WinSW-x64.exe').Length -ne $expectedSize) { throw 'Unexpected WinSW binary size.' }
+
       - name: Assemble release bundle and checksums
         shell: pwsh
         run: |
-          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './backend/target/smartphone-store-backend-1.2.0.jar' -DesktopInstaller './desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe' -WinSwPath './build-tools/WinSW-x64.exe' -Version '1.2.0' -OutputDir './release-bundle'
-          Compress-Archive -Path './release-bundle/*' -DestinationPath './SmartphoneStore-1.2.0-Windows-x64.zip' -CompressionLevel Optimal
-          $items = @('./SmartphoneStore-1.2.0-Windows-x64.zip','./desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe')
+          $signed = $env:INSTALLER_SIGNED -eq 'true'
+          ./scripts/windows/New-ReleaseBundle.ps1 `
+            -JarPath (Join-Path './backend/target' $env:SERVER_JAR) `
+            -DesktopInstaller (Join-Path './desktop/dist' $env:DESKTOP_INSTALLER) `
+            -WinSwPath './build-tools/WinSW-x64.exe' `
+            -Version $env:RELEASE_VERSION `
+            -Signed $signed `
+            -OutputDir './release-bundle'
+          Compress-Archive -Path './release-bundle/*' -DestinationPath (Join-Path '.' $env:RELEASE_ZIP) -CompressionLevel Optimal
+          $items = @((Join-Path '.' $env:RELEASE_ZIP),(Join-Path './desktop/dist' $env:DESKTOP_INSTALLER))
           $lines = foreach ($p in $items) { $h=(Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant(); "$h  $(Split-Path $p -Leaf)" }
           $lines | Set-Content -Encoding ascii './SHA256SUMS-release.txt'
+          $manifest = Get-Content './release-bundle/release-manifest.json' -Raw | ConvertFrom-Json
+          if ($manifest.version -ne $env:RELEASE_VERSION) { throw 'Release manifest version mismatch.' }
+          if ([bool]$manifest.signed -ne $signed) { throw 'Release manifest signing state mismatch.' }
+
       - uses: actions/upload-artifact@v4
         with:
-          name: smartphone-store-windows-release-1.2.0
+          name: smartphone-store-windows-release-${{ steps.version.outputs.version }}
           path: |
-            SmartphoneStore-1.2.0-Windows-x64.zip
-            desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe
+            SmartphoneStore-${{ steps.version.outputs.version }}-Windows-x64.zip
+            desktop/dist/SmartphoneStore-Desktop-${{ steps.version.outputs.version }}-Setup.exe
             SHA256SUMS-release.txt
           if-no-files-found: error
           retention-days: 30
-      - name: Publish GitHub Release for a version tag
+
+      - name: Create draft GitHub Release for a version tag
         if: github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create '${{ github.ref_name }}' 'SmartphoneStore-1.2.0-Windows-x64.zip' 'desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe' 'SHA256SUMS-release.txt' --verify-tag --title 'Smartphone Store 1.2.0' --notes 'Windows x64 release bundle. Installer is currently unsigned; verify SHA-256 checksums and follow docs/WINDOWS_PRODUCTION.md before production use.'
+          $signing = if ($env:INSTALLER_SIGNED -eq 'true') { 'Authenticode signature verified in CI.' } else { 'Installer is unsigned; do not publish this draft as a public production release until trusted code signing is configured.' }
+          $notes = @"
+          Windows x64 release candidate for Smartphone Store $env:RELEASE_VERSION.
+
+          $signing
+
+          Verify SHA-256 checksums and complete the real Windows/store hardware, reboot/service, backup/restore-on-real-data-copy, and Tailscale checks described in docs before publishing the draft.
+          "@
+          gh release create '${{ github.ref_name }}' (Join-Path '.' $env:RELEASE_ZIP) (Join-Path 'desktop/dist' $env:DESKTOP_INSTALLER) './SHA256SUMS-release.txt' --verify-tag --draft --title "Smartphone Store $env:RELEASE_VERSION" --notes $notes
