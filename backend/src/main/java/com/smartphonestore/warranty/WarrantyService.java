@@ -117,7 +117,7 @@ public class WarrantyService {
         var rows = db.queryForList(sql, id);
         if (rows.isEmpty()) throw missing();
         var x = rows.getFirst();
-        CaseSummary summary = new CaseSummary((UUID)x.get("id"),(String)x.get("case_number"),(String)x.get("case_type"),(String)x.get("status"),(String)x.get("document_number"),(String)x.get("description"),(String)x.get("sku"),(String)x.get("serial_label"),(String)x.get("customer_name"),(String)x.get("contact_name"),(String)x.get("contact_phone"),(LocalDate)x.get("coverage_until"),((Timestamp)x.get("opened_at")).toInstant(),((Timestamp)x.get("updated_at")).toInstant(),((Number)x.get("version")).longValue());
+        CaseSummary summary = new CaseSummary((UUID)x.get("id"),(String)x.get("case_number"),(String)x.get("case_type"),(String)x.get("status"),(String)x.get("document_number"),(String)x.get("description"),(String)x.get("sku"),(String)x.get("serial_label"),(String)x.get("customer_name"),(String)x.get("contact_name"),(String)x.get("contact_phone"),localDate(x.get("coverage_until")),((Timestamp)x.get("opened_at")).toInstant(),((Timestamp)x.get("updated_at")).toInstant(),((Number)x.get("version")).longValue());
         List<EventView> events = db.query("SELECT e.id,e.event_type,e.from_status,e.to_status,e.note,u.display_name,e.created_at FROM warranty_case_events e JOIN app_users u ON u.id=e.created_by WHERE e.case_id=? ORDER BY e.created_at,e.id", (r,n) -> new EventView(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getTimestamp(7).toInstant()), id);
         Timestamp closed = (Timestamp)x.get("closed_at");
         return new CaseDetail(summary,(UUID)x.get("sale_id"),(UUID)x.get("sale_item_id"),(UUID)x.get("serial_item_id"),((Number)x.get("quantity")).intValue(),(String)x.get("issue"),(String)x.get("received_condition"),(String)x.get("diagnosis"),(String)x.get("resolution"),(UUID)x.get("assigned_to"),(String)x.get("assigned_name"),closed==null?null:closed.toInstant(),events);
@@ -151,7 +151,7 @@ public class WarrantyService {
         String tracking = (String)item.get("tracking");
         UUID saleId = (UUID)item.get("sale_id");
         UUID customerId = (UUID)item.get("customer_id");
-        LocalDate coverage = (LocalDate)item.get("warranty_until");
+        LocalDate coverage = localDate(item.get("warranty_until"));
         LocalDate today = db.queryForObject("SELECT CURRENT_DATE", LocalDate.class);
         if (input.type() == CaseType.WARRANTY && (coverage == null || coverage.isBefore(today))) throw conflict("WARRANTY_EXPIRED_OR_NOT_CONFIGURED");
 
@@ -230,6 +230,12 @@ public class WarrantyService {
         return new CaseSummary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getString(6),r.getString(7),r.getString(8),r.getString(9),r.getString(10),r.getString(11),r.getObject(12,LocalDate.class),r.getTimestamp(13).toInstant(),r.getTimestamp(14).toInstant(),r.getLong(15));
     }
 
+    private LocalDate localDate(Object value) {
+        if (value == null) return null;
+        if (value instanceof LocalDate date) return date;
+        if (value instanceof java.sql.Date date) return date.toLocalDate();
+        throw new IllegalStateException("Unsupported SQL date value: " + value.getClass().getName());
+    }
     private void requireActiveUser(UUID id) {
         if (!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app_users WHERE id=? AND active)",Boolean.class,id))) throw invalid("ASSIGNEE_NOT_ACTIVE");
     }
