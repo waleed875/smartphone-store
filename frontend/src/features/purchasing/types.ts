@@ -5,11 +5,11 @@ export type Supplier = {
 export type SupplierInput = Pick<Supplier,'name'|'contactName'|'phone'|'email'|'address'|'notes'>
 export type DraftHeader = {
   id: string; documentNumber: string; supplierId: string; supplierName: string; supplierInvoice: string;
-  warehouseId: string; warehouseName: string; documentDate: string; currency: string; status: 'DRAFT'|'CANCELLED';
+  warehouseId: string; warehouseName: string; documentDate: string; currency: string; status: 'DRAFT'|'CANCELLED'|'RECEIVED';
   subtotal: string; discount: string; total: string; notes: string; cancelReason: string|null; version: number
 }
 export type DraftLine = {
-  id: string; variantId: string; description: string; sku: string; tracking: string;
+  id: string; variantId: string; description: string; sku: string; tracking: 'SERIALIZED'|'QUANTITY';
   quantity: number; unitCost: string; lineTotal: string
 }
 export type Draft = {header: DraftHeader; lines: DraftLine[]}
