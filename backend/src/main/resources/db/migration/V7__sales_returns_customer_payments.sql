@@ -51,24 +51,24 @@ CREATE TABLE sale_return_lines (
 );
 CREATE INDEX sale_return_lines_sale_item_idx ON sale_return_lines(sale_item_id);
 
+-- A device may be sold, returned, sold again and returned again over its lifetime.
+-- Historical sale/return rows therefore must not reserve serial_item_id globally.
 CREATE TABLE sale_return_serial_items (
  return_line_id UUID NOT NULL REFERENCES sale_return_lines(id),
  serial_item_id UUID NOT NULL REFERENCES inventory_serial_items(id),
- PRIMARY KEY(return_line_id,serial_item_id),
- UNIQUE(serial_item_id)
+ PRIMARY KEY(return_line_id,serial_item_id)
 );
+CREATE INDEX sale_return_serial_item_idx ON sale_return_serial_items(serial_item_id);
 
 ALTER TABLE stock_movements ADD COLUMN sale_return_line_id UUID REFERENCES sale_return_lines(id);
 CREATE INDEX stock_movements_sale_return_line_idx ON stock_movements(sale_return_line_id);
 
--- V6 declared these constraints inline, so their generated names are database-version dependent.
--- Resolve the actual constraints by definition rather than assuming PostgreSQL's generated name.
+-- V6 declared these constraints inline, so generated names can differ.
 DO $$
 DECLARE c RECORD;
 BEGIN
  FOR c IN
-   SELECT conname
-   FROM pg_constraint
+   SELECT conname FROM pg_constraint
    WHERE conrelid='customer_ledger_entries'::regclass
      AND contype='c'
      AND pg_get_constraintdef(oid) ILIKE '%source_type%'
@@ -79,12 +79,20 @@ END $$;
 ALTER TABLE customer_ledger_entries ADD CONSTRAINT customer_ledger_entries_source_type_check
  CHECK (source_type IN ('SALE','CUSTOMER_PAYMENT','SALE_RETURN'));
 
+-- source_id becomes polymorphic in V7, so remove the V6 FK to sales plus its single-column uniqueness.
 DO $$
 DECLARE c RECORD;
 BEGIN
  FOR c IN
-   SELECT conname
-   FROM pg_constraint
+   SELECT conname FROM pg_constraint
+   WHERE conrelid='customer_ledger_entries'::regclass
+     AND contype='f'
+     AND pg_get_constraintdef(oid) ILIKE '%(source_id)%'
+ LOOP
+   EXECUTE format('ALTER TABLE customer_ledger_entries DROP CONSTRAINT %I',c.conname);
+ END LOOP;
+ FOR c IN
+   SELECT conname FROM pg_constraint
    WHERE conrelid='customer_ledger_entries'::regclass
      AND contype='u'
      AND pg_get_constraintdef(oid) ILIKE '%(source_id)%'
@@ -93,6 +101,22 @@ BEGIN
  END LOOP;
 END $$;
 CREATE UNIQUE INDEX customer_ledger_source_unique ON customer_ledger_entries(source_type,source_id);
+
+-- V6 also reserved each serialized unit forever after its first sale. Remove that historical uniqueness;
+-- current availability is enforced by inventory_serial_items.status under row lock in SaleService.
+DO $$
+DECLARE c RECORD;
+BEGIN
+ FOR c IN
+   SELECT conname FROM pg_constraint
+   WHERE conrelid='sale_serial_items'::regclass
+     AND contype='u'
+     AND pg_get_constraintdef(oid) ILIKE '%(serial_item_id)%'
+ LOOP
+   EXECUTE format('ALTER TABLE sale_serial_items DROP CONSTRAINT %I',c.conname);
+ END LOOP;
+END $$;
+CREATE INDEX sale_serial_items_serial_idx ON sale_serial_items(serial_item_id);
 
 ALTER TABLE journal_entries DROP CONSTRAINT journal_entries_source_type_check;
 ALTER TABLE journal_entries ADD CONSTRAINT journal_entries_source_type_check
