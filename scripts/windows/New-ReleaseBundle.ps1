@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$DesktopInstaller,
     [Parameter(Mandatory=$true)][string]$WinSwPath,
     [string]$Version = '1.2.0',
+    [bool]$Signed = $false,
     [string]$OutputDir = (Join-Path (Get-Location) 'release-bundle')
 )
 Set-StrictMode -Version Latest
@@ -38,7 +39,7 @@ $manifest = [ordered]@{
     desktopInstaller = 'desktop/' + (Split-Path $installer -Leaf)
     serviceWrapper = 'tools/WinSW-x64.exe'
     prerequisites = @('Windows 10/11 x64','Java 21','PostgreSQL 18 local instance')
-    signed = $false
+    signed = $Signed
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $OutputDir 'release-manifest.json')
 
@@ -48,4 +49,4 @@ $hashLines = Get-ChildItem $OutputDir -Recurse -File | Where-Object Name -ne 'SH
     "$hash  $relative"
 }
 $hashLines | Set-Content -Encoding ascii (Join-Path $OutputDir 'SHA256SUMS.txt')
-Write-Host "Release bundle staged: $OutputDir"
+Write-Host "Release bundle staged: $OutputDir (installer signed: $Signed)"
