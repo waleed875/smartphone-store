@@ -18,10 +18,15 @@ CI يتحقق من:
 - PowerShell syntax/domain checks على Windows.
 - Electron source syntax.
 - بناء NSIS x64 installer على Windows.
+- تثبيت NSIS فعليًا بصمت تحت Program Files والتحقق من `Smartphone Store.exe` وProductVersion و`resources/app.asar` ثم إزالة التثبيت بصمت.
+- تجميع release bundle كامل والتحقق من manifest وSHA-256 مع WinSW v2.12.0 المثبت الإصدار.
+
+Core GitHub Actions الخاصة بالـcheckout وJava وNode تستخدم إصدارات v5 المبنية على Node 24؛ تبقى artifact actions على v4 ضمن المسار المدعوم المستخدم حاليًا.
 
 ## ما لا يمكن اعتباره مثبتًا آليًا
 
-- تشغيل المثبت كاملًا يدويًا على جهاز Windows نظيف ثم إعادة التشغيل.
+- تشغيل واجهة Electron تفاعليًا واختبار التنقل والطباعة/الكاميرا على جلسة Windows مكتبية حقيقية.
+- إعادة تشغيل جهاز Windows فعلي والتحقق من الخدمة بعد الإقلاع.
 - التحقق من طابعة/ماسح USB وكاميرا هاتف حقيقية.
 - شبكة Tailscale الفعلية وسياسة ACL/Grants الخاصة بالمتجر.
 - توقيع Authenticode للمثبت والخادم؛ المثبت الحالي unsigned.
@@ -29,4 +34,4 @@ CI يتحقق من:
 
 ## قرار الإصدار
 
-يمكن إنتاج حزمة Release Candidate من CI. لا تُسمى Public Production Release قبل نجاح اختبار جهاز Windows فعلي، اختبار النسخ/الاستعادة، اختبار الهاتف، وإضافة Code Signing موثوق للمثبت.
+يمكن إنتاج حزمة Release Candidate من CI، وأصبح مسار تثبيت/إزالة مثبت سطح المكتب مغطى آليًا على `windows-latest`. لا تُسمى Public Production Release قبل نجاح اختبار واجهة Windows تفاعلي على جهاز فعلي، اختبار النسخ/الاستعادة، اختبار الهاتف، وإضافة Code Signing موثوق للمثبت.
