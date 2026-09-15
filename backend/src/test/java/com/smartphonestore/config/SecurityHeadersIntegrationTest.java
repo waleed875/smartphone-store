@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,9 +27,15 @@ class SecurityHeadersIntegrationTest {
     }
 
     @Autowired WebApplicationContext context;
+    @Autowired SecurityHeadersFilter headersFilter;
+    @Autowired FilterChainProxy springSecurityFilterChain;
     MockMvc mvc;
 
-    @BeforeEach void setup(){mvc=MockMvcBuilders.webAppContextSetup(context).build();}
+    @BeforeEach void setup(){
+        mvc=MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(headersFilter,springSecurityFilterChain)
+                .build();
+    }
 
     @Test void publicHealthCarriesBrowserSecurityHeaders() throws Exception {
         mvc.perform(get("/api/v1/health"))
