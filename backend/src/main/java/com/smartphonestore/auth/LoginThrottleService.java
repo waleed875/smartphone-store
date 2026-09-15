@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.HexFormat;
 import java.util.Map;
@@ -60,7 +61,7 @@ public class LoginThrottleService {
     public void recordFailure(String normalizedUsername, String ipAddress) {
         Instant now = Instant.now();
         db.update("DELETE FROM auth_login_attempts WHERE last_failed_at < ? AND (blocked_until IS NULL OR blocked_until < ?)",
-                now.minus(retention), now);
+                jdbcTimestamp(now.minus(retention)), jdbcTimestamp(now));
         record(hash("account", normalizedUsername), accountThreshold, now);
         record(hash("ip", safeIp(ipAddress)), ipThreshold, now);
     }
@@ -79,7 +80,7 @@ public class LoginThrottleService {
             failures = 1;
             first = now;
             db.update("INSERT INTO auth_login_attempts(scope_hash,failures,first_failed_at,last_failed_at,blocked_until) VALUES (?,?,?,?,?)",
-                    scopeHash, failures, first, now, failures >= threshold ? now.plus(blockDuration) : null);
+                    scopeHash, failures, jdbcTimestamp(first), jdbcTimestamp(now), jdbcTimestamp(failures >= threshold ? now.plus(blockDuration) : null));
             return;
         }
         Map<String,Object> row = rows.getFirst();
@@ -89,10 +90,10 @@ public class LoginThrottleService {
         first = expiredWindow ? now : null;
         if (expiredWindow) {
             db.update("UPDATE auth_login_attempts SET failures=?,first_failed_at=?,last_failed_at=?,blocked_until=? WHERE scope_hash=?",
-                    failures, first, now, failures >= threshold ? now.plus(blockDuration) : null, scopeHash);
+                    failures, jdbcTimestamp(first), jdbcTimestamp(now), jdbcTimestamp(failures >= threshold ? now.plus(blockDuration) : null), scopeHash);
         } else {
             db.update("UPDATE auth_login_attempts SET failures=?,last_failed_at=?,blocked_until=? WHERE scope_hash=?",
-                    failures, now, failures >= threshold ? now.plus(blockDuration) : null, scopeHash);
+                    failures, jdbcTimestamp(now), jdbcTimestamp(failures >= threshold ? now.plus(blockDuration) : null), scopeHash);
         }
     }
 
@@ -100,6 +101,12 @@ public class LoginThrottleService {
         var rows = db.queryForList("SELECT blocked_until FROM auth_login_attempts WHERE scope_hash=?", scopeHash);
         if (rows.isEmpty()) return null;
         return toInstant(rows.getFirst().get("blocked_until"));
+    }
+
+    // pgJDBC supports OffsetDateTime for TIMESTAMPTZ, but not Instant via setObject.
+    // Keep domain calculations as Instant and convert at every JDBC write boundary.
+    private OffsetDateTime jdbcTimestamp(Instant value) {
+        return value == null ? null : value.atOffset(ZoneOffset.UTC);
     }
 
     private Instant toInstant(Object value) {
