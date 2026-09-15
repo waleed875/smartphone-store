@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class AuthService {
@@ -25,8 +26,10 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final AuditService auditService;
+    private final LoginThrottleService loginThrottle;
     private final Duration accessTtl;
     private final Duration refreshTtl;
+    private final String dummyPasswordHash;
 
     public AuthService(
             UserRepository userRepository,
@@ -34,6 +37,7 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             TokenService tokenService,
             AuditService auditService,
+            LoginThrottleService loginThrottle,
             @Value("${app.auth.access-token-ttl-minutes:720}") long accessTtlMinutes,
             @Value("${app.auth.refresh-token-ttl-days:30}") long refreshTtlDays
     ) {
@@ -42,19 +46,28 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.auditService = auditService;
+        this.loginThrottle = loginThrottle;
         this.accessTtl = Duration.ofMinutes(accessTtlMinutes);
         this.refreshTtl = Duration.ofDays(refreshTtlDays);
+        this.dummyPasswordHash = passwordEncoder.encode("missing-user-" + UUID.randomUUID());
     }
 
     @Transactional
     public AuthResponse login(LoginRequest request, String ipAddress) {
         String username = normalizeUsername(request.username());
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> invalidCredentials());
+        loginThrottle.assertAllowed(username, ipAddress);
 
-        if (!user.isActive() || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        var userOptional = userRepository.findByUsername(username);
+        String passwordHash = userOptional.map(User::getPasswordHash).orElse(dummyPasswordHash);
+        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+
+        if (userOptional.isEmpty() || !userOptional.get().isActive() || !passwordMatches) {
+            loginThrottle.recordFailure(username, ipAddress);
             throw invalidCredentials();
         }
+
+        User user = userOptional.get();
+        loginThrottle.recordSuccess(username);
 
         String accessToken = tokenService.newToken();
         String refreshToken = tokenService.newToken();
