@@ -4,7 +4,7 @@ import { ErrorBox, Money, useResource } from '../../components/ui'
 
 type Sales={currency:string;invoices:number;grossSales:string;returns:string;netSales:string;paid:string;receivables:string}
 type Profit={currency:string;netRevenue:string;netCogs:string;grossProfit:string}
-type Inventory={warehouseId:string;warehouseName:string;quantity:number;value:string}
+type Inventory={warehouseId:string;warehouseName:string;quantity:number;value:string|null}
 type Party={id:string;code:string;name:string;currency:string;balance:string}
 type Expense={categoryId:string;categoryName:string;currency:string;amount:string}
 type Cash={currency:string;sessions:number;opening:string;expected:string;counted:string;variance:string}
@@ -28,7 +28,7 @@ export function ReportsPage({canProfit}:{canProfit:boolean}){
   {loading?<div className="panel">جارٍ تحميل التقارير…</div>:data&&<>
    <ReportTable title="المبيعات حسب العملة" headers={['العملة','الفواتير','المبيعات','المرتجعات','الصافي','المدفوع','ذمم نشأت']} rows={data.sales.map(x=>[x.currency,x.invoices,<Money value={x.grossSales}/>,<Money value={x.returns}/>,<Money value={x.netSales}/>,<Money value={x.paid}/>,<Money value={x.receivables}/>])}/>
    {canProfit&&profit&&<ReportTable title="الربح الإجمالي" headers={['العملة','صافي الإيراد','صافي تكلفة البضاعة','الربح الإجمالي']} rows={profit.map(x=>[x.currency,<Money value={x.netRevenue}/>,<Money value={x.netCogs}/>,<Money value={x.grossProfit}/>])}/>} 
-   <ReportTable title="المخزون حسب المخزن" headers={['المخزن','الكمية','قيمة المخزون']} rows={data.inventory.map(x=>[x.warehouseName,x.quantity,<Money value={x.value}/>])}/>
+   <ReportTable title="المخزون حسب المخزن" headers={canProfit?['المخزن','الكمية','قيمة المخزون']:['المخزن','الكمية']} rows={data.inventory.map(x=>canProfit?[x.warehouseName,x.quantity,<Money value={x.value??undefined}/>]:[x.warehouseName,x.quantity])}/>
    <ReportTable title="ذمم العملاء الحالية" headers={['العميل','الكود','العملة','الرصيد']} rows={data.receivables.map(x=>[x.name,x.code,x.currency,<Money value={x.balance}/>])}/>
    <ReportTable title="ذمم الموردين الحالية" headers={['المورد','الكود','العملة','الرصيد']} rows={data.payables.map(x=>[x.name,x.code,x.currency,<Money value={x.balance}/>])}/>
    <ReportTable title="المصروفات" headers={['الفئة','العملة','المبلغ']} rows={data.expenses.map(x=>[x.categoryName,x.currency,<Money value={x.amount}/>])}/>
