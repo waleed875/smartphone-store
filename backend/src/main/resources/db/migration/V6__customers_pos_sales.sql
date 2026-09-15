@@ -30,6 +30,7 @@ CREATE TABLE sales (
  document_number VARCHAR(40) NOT NULL UNIQUE,
  warehouse_id UUID NOT NULL REFERENCES warehouses(id),
  customer_id UUID REFERENCES customers(id),
+ currency VARCHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
  status VARCHAR(24) NOT NULL CHECK (status IN ('COMPLETED','PARTIALLY_RETURNED','RETURNED','VOIDED')),
  subtotal NUMERIC(18,4) NOT NULL CHECK (subtotal>0),
  discount NUMERIC(18,4) NOT NULL DEFAULT 0 CHECK (discount>=0 AND discount<=subtotal),
