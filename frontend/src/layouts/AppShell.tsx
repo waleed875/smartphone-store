@@ -5,8 +5,8 @@ import { p } from '../features/purchasing/ar'
 import { s } from '../features/sales/ar'
 import { f } from '../features/finance/ar'
 import { t } from '../i18n/ar'
-export type View='home'|'pos'|'sales'|'customers'|'products'|'inventory'|'serials'|'movements'|'masters'|'suppliers'|'purchase-drafts'|'cash'|'expenses'|'accounting'
-const navigation:[View,string,string][]=[['home',t.home,'01'],['pos',s.pos,'02'],['sales',s.sales,'03'],['customers',s.customers,'04'],['cash',f.cash,'05'],['expenses',f.expenses,'06'],['accounting',f.accounting,'07'],['products',t.products,'08'],['inventory',t.inventory,'09'],['serials',t.serials,'10'],['movements',t.movements,'11'],['masters',t.masters,'12'],['suppliers',p.suppliers,'13'],['purchase-drafts',p.purchases,'14']]
+export type View='home'|'pos'|'sales'|'customers'|'products'|'inventory'|'serials'|'movements'|'masters'|'suppliers'|'purchase-drafts'|'cash'|'expenses'|'accounting'|'reports'
+const navigation:[View,string,string][]=[['home',t.home,'01'],['pos',s.pos,'02'],['sales',s.sales,'03'],['customers',s.customers,'04'],['cash',f.cash,'05'],['expenses',f.expenses,'06'],['accounting',f.accounting,'07'],['reports','التقارير','08'],['products',t.products,'09'],['inventory',t.inventory,'10'],['serials',t.serials,'11'],['movements',t.movements,'12'],['masters',t.masters,'13'],['suppliers',p.suppliers,'14'],['purchase-drafts',p.purchases,'15']]
 export function AppShell({user,onLogout,view,onView,children}:{user:UserProfile;onLogout:()=>void;view:View;onView:(v:View)=>void;children:ReactNode}) {
   const allowed=navigation.filter(([key])=>{
     const has=(permission:string)=>!!user.permissions?.includes(permission)
@@ -16,6 +16,7 @@ export function AppShell({user,onLogout,view,onView,children}:{user:UserProfile;
     if(key==='cash')return has('CASH_SESSION')||has('CASH_MANAGE')
     if(key==='expenses')return has('EXPENSE_CREATE')||has('ACCOUNTING_VIEW')
     if(key==='accounting')return has('ACCOUNTING_VIEW')
+    if(key==='reports')return has('REPORT_VIEW')
     if(key==='suppliers')return has('SUPPLIER_VIEW')
     if(key==='purchase-drafts')return has('PURCHASE_VIEW')&&has('PRODUCT_VIEW_COST')
     return key==='home'||(key==='products'||key==='masters'?has('PRODUCT_VIEW'):has('INVENTORY_VIEW'))
