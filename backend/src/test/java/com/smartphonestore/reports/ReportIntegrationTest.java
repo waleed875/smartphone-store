@@ -25,7 +25,7 @@ class ReportIntegrationTest {
 
     @Test void allOperationalReportQueriesRunOnCurrentSchema(){
         Instant to=Instant.now().plus(1,ChronoUnit.MINUTES),from=to.minus(30,ChronoUnit.DAYS);
-        var snapshot=reports.snapshot(from,to);
+        var snapshot=reports.snapshot(from,to,false);
         assertNotNull(snapshot.sales());
         assertNotNull(snapshot.inventory());
         assertNotNull(snapshot.receivables());
@@ -33,6 +33,12 @@ class ReportIntegrationTest {
         assertNotNull(snapshot.expenses());
         assertNotNull(snapshot.cash());
         assertNotNull(reports.profit(from,to));
+        assertNotNull(reports.inventory(true));
+    }
+
+    @Test void inventoryValueIsRedactedWithoutProfitPermissionMode(){
+        var rows=reports.inventory(false);
+        assertTrue(rows.stream().allMatch(x->x.value()==null));
     }
 
     @Test void reportPeriodCannotExceed370Days(){
@@ -42,6 +48,6 @@ class ReportIntegrationTest {
 
     @Test void reportPeriodMustBeForward(){
         Instant at=Instant.now();
-        assertThrows(ApiException.class,()->reports.snapshot(at,at));
+        assertThrows(ApiException.class,()->reports.snapshot(at,at,false));
     }
 }
