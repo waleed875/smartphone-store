@@ -2,6 +2,7 @@ package com.smartphonestore.reports;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -18,7 +19,8 @@ public class ReportController {
     @GetMapping("/snapshot")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")
     public ReportsSnapshot snapshot(@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
-                                    @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to){return service.snapshot(from,to);}
+                                    @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to,
+                                    Authentication auth){return service.snapshot(from,to,has(auth,"REPORT_PROFIT_VIEW"));}
 
     @GetMapping("/sales")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")
@@ -32,7 +34,7 @@ public class ReportController {
 
     @GetMapping("/inventory")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")
-    public List<InventoryByWarehouse> inventory(){return service.inventory();}
+    public List<InventoryByWarehouse> inventory(Authentication auth){return service.inventory(has(auth,"REPORT_PROFIT_VIEW"));}
 
     @GetMapping("/receivables")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")
@@ -41,4 +43,6 @@ public class ReportController {
     @GetMapping("/payables")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")
     public List<PartyBalance> payables(){return service.payables();}
+
+    private boolean has(Authentication auth,String authority){return auth!=null&&auth.getAuthorities().stream().anyMatch(a->authority.equals(a.getAuthority()));}
 }
