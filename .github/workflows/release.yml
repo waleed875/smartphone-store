@@ -1,0 +1,79 @@
+name: Build Windows release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $desktop = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          [xml]$pom = Get-Content backend/pom.xml -Raw
+          $backend = $pom.project.version
+          if ($desktop -ne $backend) { throw "Desktop version $desktop does not match backend version $backend" }
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "v$desktop") { throw "Tag must be v$desktop" }
+      - name: Build Arabic frontend
+        working-directory: frontend
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) { npm ci --no-audit --no-fund } else { npm install --no-audit --no-fund }
+          npm run build
+      - name: Build backend JAR
+        working-directory: backend
+        shell: pwsh
+        run: mvn -B -ntp -DskipTests package
+      - name: Build unsigned desktop installer
+        working-directory: desktop
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:win
+      - name: Download pinned WinSW service wrapper
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build-tools | Out-Null
+          Invoke-WebRequest -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe' -OutFile 'build-tools/WinSW-x64.exe'
+          $expectedSize = 18243033
+          if ((Get-Item 'build-tools/WinSW-x64.exe').Length -ne $expectedSize) { throw 'Unexpected WinSW binary size.' }
+      - name: Assemble release bundle and checksums
+        shell: pwsh
+        run: |
+          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './backend/target/smartphone-store-backend-1.2.0.jar' -DesktopInstaller './desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe' -WinSwPath './build-tools/WinSW-x64.exe' -Version '1.2.0' -OutputDir './release-bundle'
+          Compress-Archive -Path './release-bundle/*' -DestinationPath './SmartphoneStore-1.2.0-Windows-x64.zip' -CompressionLevel Optimal
+          $items = @('./SmartphoneStore-1.2.0-Windows-x64.zip','./desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe')
+          $lines = foreach ($p in $items) { $h=(Get-FileHash $p -Algorithm SHA256).Hash.ToLowerInvariant(); "$h  $(Split-Path $p -Leaf)" }
+          $lines | Set-Content -Encoding ascii './SHA256SUMS-release.txt'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartphone-store-windows-release-1.2.0
+          path: |
+            SmartphoneStore-1.2.0-Windows-x64.zip
+            desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe
+            SHA256SUMS-release.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub Release for a version tag
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create '${{ github.ref_name }}' 'SmartphoneStore-1.2.0-Windows-x64.zip' 'desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe' 'SHA256SUMS-release.txt' --verify-tag --title 'Smartphone Store 1.2.0' --notes 'Windows x64 release bundle. Installer is currently unsigned; verify SHA-256 checksums and follow docs/WINDOWS_PRODUCTION.md before production use.'
