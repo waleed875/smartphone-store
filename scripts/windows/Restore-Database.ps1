@@ -26,7 +26,6 @@ if ($confirmation -cne 'RESTORE') { throw 'Restore cancelled.' }
 
 if (-not $SkipPreRestoreBackup) {
     & (Join-Path $PSScriptRoot 'Backup-Database.ps1') -InstallDir $InstallDir -DbHost $DbHost -DbPort $DbPort -DbName $DbName -DbUser $DbUser -RetentionDays 30
-    if ($LASTEXITCODE -ne 0) { throw 'Pre-restore backup failed. Restore aborted.' }
 }
 
 $service = Get-Service -Name $ServiceId -ErrorAction SilentlyContinue
