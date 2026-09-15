@@ -3,12 +3,13 @@ import { ErrorBox, Field, Modal, Pager, useDebounce, useResource } from '../../c
 import type { Page } from '../catalog/types'
 import { p } from './ar'
 import { Blank, useSave } from './shared'
+import { SupplierFinancePanel } from './SupplierFinancePanel'
 import type { Supplier, SupplierInput } from './types'
 import './purchasing.css'
 
-export function SuppliersPage({canManage}:{canManage:boolean}) {
+export function SuppliersPage({canManage,canFinance,canPay}:{canManage:boolean;canFinance:boolean;canPay:boolean}) {
   const [q,setQ]=useState(''),[active,setActive]=useState(''),[page,setPage]=useState(0)
-  const [edit,setEdit]=useState<Supplier|null|undefined>(),[notice,setNotice]=useState('')
+  const [edit,setEdit]=useState<Supplier|null|undefined>(),[finance,setFinance]=useState<Supplier|undefined>(),[notice,setNotice]=useState('')
   const term=useDebounce(q)
   const result=useResource<Page<Supplier>>(`/suppliers?q=${encodeURIComponent(term)}&page=${page}&size=25${active?'&active='+active:''}`)
   return <section className="purchasing">
@@ -18,11 +19,12 @@ export function SuppliersPage({canManage}:{canManage:boolean}) {
     <div className="purchase-toolbar"><input aria-label={p.search} placeholder={p.search} value={q} maxLength={160} onChange={e=>{setQ(e.target.value);setPage(0)}}/>
       <select aria-label={p.status} value={active} onChange={e=>{setActive(e.target.value);setPage(0)}}><option value="">{p.all}</option><option value="true">{p.active}</option><option value="false">{p.inactive}</option></select>
       <button onClick={result.reload}>{p.refresh}</button></div><ErrorBox text={result.error}/>
-    {result.loading?<p role="status">{p.loading}</p>:result.data?.items.length?<div className="purchase-table"><table><thead><tr><th>{p.name}</th><th>{p.code}</th><th>{p.phone}</th><th>{p.contact}</th><th>{p.status}</th><th>{p.edit}</th></tr></thead><tbody>
-      {result.data.items.map(s=><tr key={s.id}><td><strong>{s.name}</strong><small>{s.address}</small></td><td><bdi>{s.code}</bdi></td><td><bdi>{s.phone||'\u2014'}</bdi></td><td>{s.contactName||'\u2014'}</td><td><span className={s.active?'purchase-badge':'purchase-badge muted'}>{s.active?p.active:p.inactive}</span></td><td>{canManage&&<button onClick={()=>setEdit(s)}>{p.edit}</button>}</td></tr>)}
+    {result.loading?<p role="status">{p.loading}</p>:result.data?.items.length?<div className="purchase-table"><table><thead><tr><th>{p.name}</th><th>{p.code}</th><th>{p.phone}</th><th>{p.contact}</th><th>{p.status}</th><th>{p.account}</th><th>{p.edit}</th></tr></thead><tbody>
+      {result.data.items.map(s=><tr key={s.id}><td><strong>{s.name}</strong><small>{s.address}</small></td><td><bdi>{s.code}</bdi></td><td><bdi>{s.phone||'—'}</bdi></td><td>{s.contactName||'—'}</td><td><span className={s.active?'purchase-badge':'purchase-badge muted'}>{s.active?p.active:p.inactive}</span></td><td>{canFinance&&<button onClick={()=>setFinance(s)}>{p.supplierAccount}</button>}</td><td>{canManage&&<button onClick={()=>setEdit(s)}>{p.edit}</button>}</td></tr>)}
     </tbody></table></div>:<Blank/>}
     {result.data&&<Pager page={page} total={result.data.total} onChange={setPage}/>}
     {edit!==undefined&&<SupplierForm initial={edit} onClose={()=>{setEdit(undefined);result.reload()}} onDone={()=>{setEdit(undefined);setNotice(p.saved);result.reload()}}/>}
+    {finance&&<SupplierFinancePanel supplier={finance} canPay={canPay} onClose={()=>{setFinance(undefined);result.reload()}}/>}
   </section>
 }
 function SupplierForm({initial,onClose,onDone}:{initial:Supplier|null;onClose:()=>void;onDone:()=>void}) {
