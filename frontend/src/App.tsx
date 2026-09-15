@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { ProductsPage } from './features/catalog/ProductsPage'
 import { MastersPage } from './features/catalog/MastersPage'
 import { InventoryPage } from './features/catalog/InventoryPage'
+import { SuppliersPage } from './features/purchasing/SuppliersPage'
+import { PurchaseDraftsPage } from './features/purchasing/PurchaseDraftsPage'
 import type { View } from './layouts/AppShell'
 import { AppShell } from './layouts/AppShell'
 import { DashboardPage } from './features/dashboard/DashboardPage'
@@ -46,6 +48,8 @@ export default function App() {
       {view==='products'&&<ProductsPage canCreate={!!user.permissions?.includes('PRODUCT_CREATE')} canEdit={!!user.permissions?.includes('PRODUCT_EDIT')}/>}
       {view==='masters'&&<MastersPage canCreate={!!user.permissions?.includes('PRODUCT_CREATE')}/>}
       {(view==='inventory'||view==='serials'||view==='movements')&&<InventoryPage key={view} mode={view} canOpen={!!user.permissions?.includes('INVENTORY_OPENING')&&!!user.permissions?.includes('PRODUCT_VIEW_COST')} canCost={!!user.permissions?.includes('PRODUCT_VIEW_COST')}/>}
+      {view==='suppliers'&&user.permissions?.includes('SUPPLIER_VIEW')&&<SuppliersPage canManage={!!user.permissions?.includes('SUPPLIER_MANAGE')}/>}
+      {view==='purchase-drafts'&&user.permissions?.includes('PURCHASE_VIEW')&&user.permissions?.includes('PRODUCT_VIEW_COST')&&<PurchaseDraftsPage canEdit={!!user.permissions?.includes('PURCHASE_CREATE')&&!!user.permissions?.includes('SUPPLIER_VIEW')&&!!user.permissions?.includes('PRODUCT_VIEW')}/>}
     </AppShell>
   )
 }
