@@ -122,8 +122,9 @@ ALTER TABLE journal_entries DROP CONSTRAINT journal_entries_source_type_check;
 ALTER TABLE journal_entries ADD CONSTRAINT journal_entries_source_type_check
  CHECK (source_type IN ('OPENING_STOCK','PURCHASE_RECEIPT','SUPPLIER_PAYMENT','PURCHASE_RETURN','SALE','CUSTOMER_PAYMENT','SALE_RETURN'));
 
+-- Only the sale header trigger changes. Keep deny_sale_posting_mutation() because V6 detail/payment/ledger
+-- triggers still depend on it and those posted records remain immutable.
 DROP TRIGGER immutable_sale ON sales;
-DROP FUNCTION deny_sale_posting_mutation();
 CREATE FUNCTION protect_sale_header() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Posted sales records are append-only' USING ERRCODE='23514'; END IF;
