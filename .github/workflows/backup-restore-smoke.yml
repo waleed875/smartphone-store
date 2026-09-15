@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           cd frontend
-          npm ci --no-audit --no-fund
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
           npm run build
           cd ../backend
           mvn -B -ntp -DskipTests package
