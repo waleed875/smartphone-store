@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/smartphone-store-secrets
           printf '%s' 'isolated-ci-only' > /tmp/smartphone-store-secrets/DB_PASSWORD
-          JAR=$(find backend/target -maxdepth 1 -name '*-SNAPSHOT.jar' -type f | head -n 1)
+          JAR=$(find backend/target -maxdepth 1 -name '*.jar' -type f ! -name '*.original' | head -n 1)
           test -n "$JAR"
           java -jar "$JAR" --spring.profiles.active=prod --spring.config.import=configtree:/tmp/smartphone-store-secrets/ > /tmp/smartphone-store-prod.log 2>&1 &
           PID=$!
@@ -78,8 +78,8 @@ jobs:
       - name: Upload runnable backend with bundled UI
         uses: actions/upload-artifact@v4
         with:
-          name: smartphone-store-server-v0.2
-          path: backend/target/*-SNAPSHOT.jar
+          name: smartphone-store-server-1.2.0
+          path: backend/target/smartphone-store-backend-1.2.0.jar
           if-no-files-found: error
           retention-days: 7
       - name: Upload test reports and generated dependency lock
@@ -111,3 +111,33 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { throw ("{0}`n{1}" -f $_.FullName,($errors | Out-String)) }
           }
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install desktop packaging dependencies
+        working-directory: desktop
+        shell: pwsh
+        run: npm install --no-audit --no-fund
+      - name: Build unsigned NSIS x64 installer
+        working-directory: desktop
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win
+      - name: Verify installer artifact
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem desktop/dist -Filter 'SmartphoneStore-Desktop-1.2.0-Setup.exe' -File | Select-Object -First 1
+          if (-not $installer) { throw 'Expected NSIS installer was not produced.' }
+          Write-Host "Installer produced: $($installer.FullName) / $($installer.Length) bytes"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartphone-store-desktop-installer-1.2.0
+          path: desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe
+          if-no-files-found: error
+          retention-days: 7

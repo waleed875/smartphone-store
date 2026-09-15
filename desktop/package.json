@@ -1,14 +1,48 @@
 {
   "name": "smartphone-store-desktop",
-  "version": "0.2.0",
+  "version": "1.2.0",
   "private": true,
+  "description": "Desktop launcher for the local-first Smartphone Store ERP",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "start:dev": "cross-env APP_SERVER_URL=http://127.0.0.1:5173 electron ."
+    "start:dev": "cross-env APP_SERVER_URL=http://127.0.0.1:5173 electron .",
+    "dist:win": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "cross-env": "10.0.0",
-    "electron": "44.3.0"
+    "electron": "44.3.0",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "com.waleed.smartphonestore",
+    "productName": "Smartphone Store",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "SmartphoneStore-Desktop-${version}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Smartphone Store",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }
