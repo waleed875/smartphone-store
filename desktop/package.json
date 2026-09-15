@@ -10,7 +10,7 @@
     "dist:win": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
-    "cross-env": "10.0.0",
+    "cross-env": "10.1.0",
     "electron": "44.3.0",
     "electron-builder": "26.15.3"
   },
