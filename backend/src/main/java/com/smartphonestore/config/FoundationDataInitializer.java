@@ -63,7 +63,7 @@ public class FoundationDataInitializer implements ApplicationRunner {
         definitions.put("PURCHASE_VIEW", "عرض المشتريات");
         definitions.put("PURCHASE_CREATE", "إنشاء المشتريات");
         definitions.put("PURCHASE_APPROVE", "اعتماد المشتريات");
-        definitions.put("INVENTORY_OPENING", "\u0627\u0639\u062a\u0645\u0627\u062f \u0627\u0644\u0645\u062e\u0632\u0648\u0646 \u0627\u0644\u0627\u0641\u062a\u062a\u0627\u062d\u064a");
+        definitions.put("INVENTORY_OPENING", "اعتماد المخزون الافتتاحي");
         definitions.put("INVENTORY_VIEW", "عرض المخزون");
         definitions.put("INVENTORY_ADJUST", "تعديل المخزون");
         definitions.put("CUSTOMER_VIEW", "عرض العملاء");
@@ -71,6 +71,7 @@ public class FoundationDataInitializer implements ApplicationRunner {
         definitions.put("SUPPLIER_VIEW", "عرض الموردين");
         definitions.put("SUPPLIER_MANAGE", "إدارة الموردين");
         definitions.put("EXPENSE_CREATE", "تسجيل المصروفات");
+        definitions.put("CASH_SESSION", "فتح وإغلاق وردية الصندوق");
         definitions.put("CASH_MANAGE", "إدارة الصندوق");
         definitions.put("ACCOUNTING_VIEW", "عرض المحاسبة");
         definitions.put("REPORT_VIEW", "عرض التقارير");
@@ -97,16 +98,16 @@ public class FoundationDataInitializer implements ApplicationRunner {
                 "DASHBOARD_VIEW", "USER_MANAGE", "ROLE_VIEW", "PRODUCT_VIEW", "PRODUCT_CREATE", "PRODUCT_EDIT", "PRODUCT_VIEW_COST",
                 "SALE_VIEW", "SALE_CREATE", "SALE_RETURN", "PURCHASE_VIEW", "PURCHASE_CREATE", "PURCHASE_APPROVE",
                 "INVENTORY_VIEW", "INVENTORY_ADJUST", "INVENTORY_OPENING", "CUSTOMER_VIEW", "CUSTOMER_MANAGE", "SUPPLIER_VIEW", "SUPPLIER_MANAGE",
-                "EXPENSE_CREATE", "CASH_MANAGE", "ACCOUNTING_VIEW", "REPORT_VIEW", "REPORT_PROFIT_VIEW", "AUDIT_VIEW"
+                "EXPENSE_CREATE", "CASH_SESSION", "CASH_MANAGE", "ACCOUNTING_VIEW", "REPORT_VIEW", "REPORT_PROFIT_VIEW", "AUDIT_VIEW"
         ), p));
         result.put("CASHIER", upsertRole("CASHIER", "الكاشير", Set.of(
-                "DASHBOARD_VIEW", "PRODUCT_VIEW", "SALE_VIEW", "SALE_CREATE", "SALE_RETURN", "CUSTOMER_VIEW", "CUSTOMER_MANAGE", "INVENTORY_VIEW"
+                "DASHBOARD_VIEW", "PRODUCT_VIEW", "SALE_VIEW", "SALE_CREATE", "SALE_RETURN", "CUSTOMER_VIEW", "CUSTOMER_MANAGE", "INVENTORY_VIEW", "CASH_SESSION"
         ), p));
         result.put("INVENTORY", upsertRole("INVENTORY", "موظف المخزن", Set.of(
                 "PRODUCT_VIEW", "PRODUCT_CREATE", "PRODUCT_EDIT", "PURCHASE_VIEW", "PURCHASE_CREATE", "INVENTORY_VIEW", "INVENTORY_ADJUST", "SUPPLIER_VIEW"
         ), p));
         result.put("ACCOUNTANT", upsertRole("ACCOUNTANT", "المحاسب", Set.of(
-                "DASHBOARD_VIEW", "SALE_VIEW", "PURCHASE_VIEW", "CUSTOMER_VIEW", "SUPPLIER_VIEW", "EXPENSE_CREATE", "CASH_MANAGE",
+                "DASHBOARD_VIEW", "SALE_VIEW", "PURCHASE_VIEW", "CUSTOMER_VIEW", "SUPPLIER_VIEW", "EXPENSE_CREATE", "CASH_SESSION", "CASH_MANAGE",
                 "ACCOUNTING_VIEW", "REPORT_VIEW", "REPORT_PROFIT_VIEW"
         ), p));
         return result;

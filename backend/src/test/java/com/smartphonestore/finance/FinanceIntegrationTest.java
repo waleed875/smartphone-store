@@ -1,0 +1,41 @@
+package com.smartphonestore.finance;
+
+import com.smartphonestore.auth.AuthenticatedUser;
+import com.smartphonestore.common.ApiException;
+import com.smartphonestore.user.UserRepository;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import static com.smartphonestore.finance.FinanceDtos.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@EnabledIfEnvironmentVariable(named="TEST_DB_URL",matches=".+")
+class FinanceIntegrationTest {
+ @DynamicPropertySource static void db(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TEST_DB_URL"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("TEST_DB_USERNAME","postgres"));r.add("spring.datasource.password",()->System.getenv().getOrDefault("TEST_DB_PASSWORD","postgres"));}
+ @Autowired FinanceService finance; @Autowired UserRepository users; @Autowired JdbcTemplate jdbc;
+ AuthenticatedUser actor; UUID cash,category;
+ @BeforeEach void setup(){var u=users.findAll().stream().findFirst().orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of());cash=jdbc.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);category=jdbc.queryForObject("SELECT id FROM expense_categories WHERE code='GENERAL'",UUID.class);}
+ String currency(){String letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ";for(int tries=0;tries<100;tries++){String c=""+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26));if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM cash_sessions WHERE currency=? AND status='OPEN')",Boolean.class,c)))return c;}throw new IllegalStateException();}
+
+ @Test void cashExpenseRequiresOpenSession(){String c=currency();var e=assertThrows(ApiException.class,()->finance.createExpense(UUID.randomUUID(),new ExpenseRequest(category,cash,c,new BigDecimal("20"),"Rent",""),actor));assertEquals("CASH_SESSION_REQUIRED",e.getCode());}
+
+ @Test void sessionExpenseAdjustmentAndCloseReconcile(){String c=currency();UUID openKey=UUID.randomUUID();var session=finance.open(openKey,new OpenSessionRequest(c,new BigDecimal("100"),"start"),actor);assertEquals("100.0000",session.expectedBalance());assertEquals(session.id(),finance.open(openKey,new OpenSessionRequest(c,new BigDecimal("100"),"start"),actor).id());
+  var expense=finance.createExpense(UUID.randomUUID(),new ExpenseRequest(category,cash,c,new BigDecimal("20"),"Utilities","R-1"),actor);assertEquals("20.0000",expense.amount());assertEquals("80.0000",finance.openSession(c).expectedBalance());
+  var add=finance.adjust(session.id(),UUID.randomUUID(),new CashAdjustmentRequest("IN",new BigDecimal("10"),"owner float"),actor);assertEquals("10.0000",add.amount());finance.adjust(session.id(),UUID.randomUUID(),new CashAdjustmentRequest("OUT",new BigDecimal("5"),"owner draw"),actor);assertEquals("85.0000",finance.openSession(c).expectedBalance());
+  var closed=finance.close(session.id(),new CloseSessionRequest(new BigDecimal("84"),"counted"),actor);assertEquals("CLOSED",closed.status());assertEquals("85.0000",closed.expectedBalance());assertEquals("-1.0000",closed.variance());assertNull(finance.openSession(c));
+  var ex=assertThrows(ApiException.class,()->finance.adjust(session.id(),UUID.randomUUID(),new CashAdjustmentRequest("IN",BigDecimal.ONE,"late"),actor));assertEquals("CASH_SESSION_NOT_OPEN",ex.getCode());}
+
+ @Test void expenseAndCashAdjustmentJournalsAreBalanced(){String c=currency();var s=finance.open(UUID.randomUUID(),new OpenSessionRequest(c,new BigDecimal("50"),""),actor);var e=finance.createExpense(UUID.randomUUID(),new ExpenseRequest(category,cash,c,new BigDecimal("12.5"),"Cleaning",""),actor);var a=finance.adjust(s.id(),UUID.randomUUID(),new CashAdjustmentRequest("IN",new BigDecimal("7.5"),"float"),actor);for(UUID source:List.of(e.id(),a.id())){UUID j=jdbc.queryForObject("SELECT id FROM journal_entries WHERE source_id=?",UUID.class,source);assertEquals(0,jdbc.queryForObject("SELECT sum(debit)-sum(credit) FROM journal_entry_lines WHERE entry_id=?",BigDecimal.class,j).signum());}}
+
+ @Test void expenseIdempotencyRejectsDifferentPayload(){String c=currency();finance.open(UUID.randomUUID(),new OpenSessionRequest(c,new BigDecimal("100"),""),actor);UUID key=UUID.randomUUID();var one=finance.createExpense(key,new ExpenseRequest(category,cash,c,new BigDecimal("10"),"One",""),actor);var same=finance.createExpense(key,new ExpenseRequest(category,cash,c,new BigDecimal("10"),"One",""),actor);assertEquals(one.id(),same.id());var err=assertThrows(ApiException.class,()->finance.createExpense(key,new ExpenseRequest(category,cash,c,new BigDecimal("11"),"Other",""),actor));assertEquals("IDEMPOTENCY_CONFLICT",err.getCode());}
+
+ @Test void trialBalanceStaysBalanced(){var lines=finance.trialBalance();BigDecimal dr=lines.stream().map(x->new BigDecimal(x.totalDebit())).reduce(BigDecimal.ZERO,BigDecimal::add);BigDecimal cr=lines.stream().map(x->new BigDecimal(x.totalCredit())).reduce(BigDecimal.ZERO,BigDecimal::add);assertEquals(0,dr.compareTo(cr));}
+}
