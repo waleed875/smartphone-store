@@ -2,12 +2,15 @@ import { type ReactNode } from 'react'
 import { LogoMark } from '../components/LogoMark'
 import type { UserProfile } from '../features/auth/types'
 import { p } from '../features/purchasing/ar'
+import { s } from '../features/sales/ar'
 import { t } from '../i18n/ar'
-export type View='home'|'products'|'inventory'|'serials'|'movements'|'masters'|'suppliers'|'purchase-drafts'
-const navigation:[View,string,string][]=[['home',t.home,'01'],['products',t.products,'02'],['inventory',t.inventory,'03'],['serials',t.serials,'04'],['movements',t.movements,'05'],['masters',t.masters,'06'],['suppliers',p.suppliers,'07'],['purchase-drafts',p.purchases,'08']]
+export type View='home'|'pos'|'customers'|'products'|'inventory'|'serials'|'movements'|'masters'|'suppliers'|'purchase-drafts'
+const navigation:[View,string,string][]=[['home',t.home,'01'],['pos',s.pos,'02'],['customers',s.customers,'03'],['products',t.products,'04'],['inventory',t.inventory,'05'],['serials',t.serials,'06'],['movements',t.movements,'07'],['masters',t.masters,'08'],['suppliers',p.suppliers,'09'],['purchase-drafts',p.purchases,'10']]
 export function AppShell({user,onLogout,view,onView,children}:{user:UserProfile;onLogout:()=>void;view:View;onView:(v:View)=>void;children:ReactNode}) {
   const allowed=navigation.filter(([key])=>{
     const has=(permission:string)=>!!user.permissions?.includes(permission)
+    if(key==='pos')return has('SALE_CREATE')&&has('PRODUCT_VIEW')&&has('INVENTORY_VIEW')
+    if(key==='customers')return has('CUSTOMER_VIEW')
     if(key==='suppliers')return has('SUPPLIER_VIEW')
     if(key==='purchase-drafts')return has('PURCHASE_VIEW')&&has('PRODUCT_VIEW_COST')
     return key==='home'||(key==='products'||key==='masters'?has('PRODUCT_VIEW'):has('INVENTORY_VIEW'))
