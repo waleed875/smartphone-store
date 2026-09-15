@@ -20,8 +20,10 @@ if ($javaVersion -notmatch '"21(\.|\")') { throw "Java 21 is required. Found: $j
 $secretsDir = Join-Path $InstallDir 'secrets'
 $logsDir = Join-Path $InstallDir 'logs'
 $backupsDir = Join-Path $InstallDir 'backups'
-New-Item -ItemType Directory -Force -Path $InstallDir,$secretsDir,$logsDir,$backupsDir | Out-Null
+$scriptsDir = Join-Path $InstallDir 'scripts'
+New-Item -ItemType Directory -Force -Path $InstallDir,$secretsDir,$logsDir,$backupsDir,$scriptsDir | Out-Null
 Copy-Item $resolvedJar (Join-Path $InstallDir 'app.jar') -Force
+Get-ChildItem $PSScriptRoot -Filter '*.ps1' -File | Copy-Item -Destination $scriptsDir -Force
 
 $dbSecure = Read-Host 'PostgreSQL password' -AsSecureString
 $adminSecure = Read-Host 'Initial OWNER password (minimum 12 characters)' -AsSecureString
@@ -68,4 +70,5 @@ try {
 
 Write-Host "Production files initialized in $InstallDir"
 Write-Host 'The OWNER bootstrap password was used only for the temporary initialization process and was not written to disk.'
+Write-Host 'Maintenance scripts were copied into the installation scripts directory.'
 Write-Host 'Next: install the Windows service with Install-Service.ps1 and a reviewed WinSW executable.'
