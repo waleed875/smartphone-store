@@ -13,8 +13,8 @@ import static com.smartphonestore.finance.FinanceDtos.*;
 @RestController
 @RequestMapping("/api/v1")
 public class FinanceController {
- private final FinanceService service;
- public FinanceController(FinanceService service){this.service=service;}
+ private final FinanceService service; private final CashCloseService closeService;
+ public FinanceController(FinanceService service,CashCloseService closeService){this.service=service;this.closeService=closeService;}
 
  @GetMapping("/finance/expense-categories")
  @PreAuthorize("hasAuthority('EXPENSE_CREATE') or hasAuthority('ACCOUNTING_VIEW')")
@@ -42,7 +42,7 @@ public class FinanceController {
 
  @PostMapping("/finance/cash-sessions/{id}/close")
  @PreAuthorize("hasAuthority('CASH_SESSION')")
- public CashSessionView close(@PathVariable UUID id,@Valid @RequestBody CloseSessionRequest request,@AuthenticationPrincipal AuthenticatedUser actor){return service.close(id,request,actor);}
+ public CashSessionView close(@PathVariable UUID id,@Valid @RequestBody CloseSessionRequest request,@AuthenticationPrincipal AuthenticatedUser actor){return closeService.close(id,request,actor);}
 
  @PostMapping("/finance/cash-sessions/{id}/adjustments") @ResponseStatus(HttpStatus.CREATED)
  @PreAuthorize("hasAuthority('CASH_MANAGE')")
