@@ -77,6 +77,8 @@ CREATE TABLE purchase_return_serial_items (
  serial_item_id UUID NOT NULL UNIQUE REFERENCES inventory_serial_items(id),
  PRIMARY KEY(return_line_id,serial_item_id)
 );
+ALTER TABLE stock_movements ADD COLUMN purchase_return_line_id UUID REFERENCES purchase_return_lines(id);
+CREATE INDEX stock_movements_return_line_idx ON stock_movements(purchase_return_line_id);
 
 ALTER TABLE journal_entries DROP CONSTRAINT journal_entries_source_type_check;
 ALTER TABLE journal_entries ADD CONSTRAINT journal_entries_source_type_check
