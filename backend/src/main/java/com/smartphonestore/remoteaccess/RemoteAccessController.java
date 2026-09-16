@@ -20,6 +20,11 @@ public class RemoteAccessController {
         return service.status();
     }
 
+    @PostMapping("/connect")
+    public RemoteAccessStatus connect() {
+        return service.connect();
+    }
+
     @PostMapping("/enable")
     public RemoteAccessStatus enable() {
         return service.enable();
