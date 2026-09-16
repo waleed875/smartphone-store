@@ -11,8 +11,11 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Service
@@ -27,7 +30,7 @@ public class RemoteAccessService {
 
     public RemoteAccessStatus status() {
         String targetUrl = effectiveTargetUrl();
-        CommandResult status = run("tailscale", "status", "--json");
+        CommandResult status = runTailscale("status", "--json");
         if (!status.started()) {
             return new RemoteAccessStatus(false, false, false, null, null, null,
                     "Tailscale غير مثبت على هذا الجهاز.");
@@ -46,7 +49,7 @@ public class RemoteAccessService {
                         connected ? "فعّل MagicDNS في Tailscale ثم أعد المحاولة." : "Tailscale غير متصل.");
             }
             String url = "https://" + dns;
-            CommandResult serve = run("tailscale", "serve", "status");
+            CommandResult serve = runTailscale("serve", "status");
             boolean enabled = serve.started() && serve.exitCode() == 0 && serve.output().contains(targetUrl);
             String qr = enabled ? qrDataUri(url) : null;
             return new RemoteAccessStatus(true, true, enabled, url, dns, qr,
@@ -66,7 +69,7 @@ public class RemoteAccessService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_CONNECTED", "Tailscale غير متصل. افتحه وسجل الدخول ثم أعد المحاولة.");
         }
         String targetUrl = effectiveTargetUrl();
-        CommandResult result = run("tailscale", "serve", "--bg", "--yes", "--https=443", targetUrl);
+        CommandResult result = runTailscale("serve", "--bg", "--yes", "--https=443", targetUrl);
         if (!result.started() || result.exitCode() != 0) {
             String detail = result.output().isBlank() ? "تعذر تشغيل Tailscale Serve." : result.output();
             throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_SERVE_FAILED", detail);
@@ -97,6 +100,31 @@ public class RemoteAccessService {
     private String match(Pattern pattern, String input) {
         var matcher = pattern.matcher(input);
         return matcher.find() ? matcher.group(1) : null;
+    }
+
+    private CommandResult runTailscale(String... args) {
+        String[] command = new String[args.length + 1];
+        command[0] = tailscaleExecutable();
+        System.arraycopy(args, 0, command, 1, args.length);
+        return run(command);
+    }
+
+    private String tailscaleExecutable() {
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("windows")) {
+            String[] roots = {
+                    System.getenv("ProgramFiles"),
+                    System.getenv("ProgramW6432"),
+                    System.getenv("ProgramFiles(x86)")
+            };
+            for (String root : roots) {
+                if (root == null || root.isBlank()) continue;
+                Path candidate = Path.of(root, "Tailscale", "tailscale.exe");
+                if (Files.isRegularFile(candidate)) return candidate.toString();
+            }
+            Path standard = Path.of("C:\\Program Files\\Tailscale\\tailscale.exe");
+            if (Files.isRegularFile(standard)) return standard.toString();
+        }
+        return "tailscale";
     }
 
     private CommandResult run(String... command) {
