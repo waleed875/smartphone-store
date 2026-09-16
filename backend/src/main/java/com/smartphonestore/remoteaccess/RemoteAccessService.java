@@ -1,7 +1,5 @@
 package com.smartphonestore.remoteaccess;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.smartphonestore.common.ApiException;
@@ -15,15 +13,15 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.regex.Pattern;
 
 @Service
 public class RemoteAccessService {
-    private final ObjectMapper json;
+    private static final Pattern BACKEND_STATE = Pattern.compile("\\\"BackendState\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+    private static final Pattern SELF_DNS = Pattern.compile("\\\"Self\\\"\\s*:\\s*\\{.*?\\\"DNSName\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"", Pattern.DOTALL);
     private final String configuredTargetUrl;
 
-    public RemoteAccessService(ObjectMapper json,
-                               @Value("${app.remote-access.target-url:http://127.0.0.1:8080}") String targetUrl) {
-        this.json = json;
+    public RemoteAccessService(@Value("${app.remote-access.target-url:http://127.0.0.1:8080}") String targetUrl) {
         this.configuredTargetUrl = targetUrl;
     }
 
@@ -39,11 +37,12 @@ public class RemoteAccessService {
                     "تعذر قراءة حالة Tailscale. افتح Tailscale وسجل الدخول أولاً.");
         }
         try {
-            JsonNode root = json.readTree(status.output());
-            boolean connected = "Running".equalsIgnoreCase(root.path("BackendState").asText());
-            String dns = root.path("Self").path("DNSName").asText("").replaceAll("\\.$", "");
-            if (!connected || dns.isBlank()) {
-                return new RemoteAccessStatus(true, connected, false, null, dns.isBlank() ? null : dns, null,
+            String backendState = match(BACKEND_STATE, status.output());
+            boolean connected = "Running".equalsIgnoreCase(backendState);
+            String dns = match(SELF_DNS, status.output());
+            if (dns != null) dns = dns.replaceAll("\\.$", "");
+            if (!connected || dns == null || dns.isBlank()) {
+                return new RemoteAccessStatus(true, connected, false, null, dns, null,
                         connected ? "فعّل MagicDNS في Tailscale ثم أعد المحاولة." : "Tailscale غير متصل.");
             }
             String url = "https://" + dns;
@@ -93,6 +92,11 @@ public class RemoteAccessService {
         } catch (IOException ex) {
             return false;
         }
+    }
+
+    private String match(Pattern pattern, String input) {
+        var matcher = pattern.matcher(input);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
     private CommandResult run(String... command) {
