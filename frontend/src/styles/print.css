@@ -3,9 +3,9 @@
 @media print{
  html,body,#root{background:#fff!important;margin:0!important;padding:0!important;min-width:0!important}
  body *{visibility:hidden!important}
- .print-receipt,.print-receipt *{visibility:visible!important}
- .print-receipt{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;max-width:72mm!important;margin:0!important;padding:0!important;box-shadow:none!important;border:0!important}
+ .receipt-80mm,.receipt-80mm *{visibility:visible!important}
+ .receipt-80mm{position:absolute!important;inset:0 auto auto 0!important;width:72mm!important;max-width:72mm!important;margin:0!important;padding:0!important;box-shadow:none!important;border:0!important}
  .no-print{display:none!important}
- .print-receipt table{page-break-inside:auto}
- .print-receipt tr{page-break-inside:avoid;page-break-after:auto}
+ .receipt-80mm table{page-break-inside:auto}
+ .receipt-80mm tr{page-break-inside:avoid;page-break-after:auto}
 }
