@@ -122,6 +122,27 @@ function Ensure-LocalEnvironment {
     }
 }
 
+function Set-TailscaleAllowedHost {
+    $tailscale = Get-Command tailscale -ErrorAction SilentlyContinue
+    if (-not $tailscale) {
+        return
+    }
+
+    try {
+        $statusRaw = & $tailscale.Source status --json 2>$null
+        if ($LASTEXITCODE -ne 0) { return }
+        $status = ($statusRaw -join [Environment]::NewLine) | ConvertFrom-Json
+        if ($status.BackendState -ne 'Running' -or -not $status.Self) { return }
+        $dnsName = ([string]$status.Self.DNSName).TrimEnd('.')
+        if ([string]::IsNullOrWhiteSpace($dnsName)) { return }
+        $env:VITE_ALLOWED_HOSTS = $dnsName
+        Write-Host "Vite will allow Tailscale host: $dnsName" -ForegroundColor Green
+    }
+    catch {
+        Write-Host 'Tailscale detected but its DNS name could not be read. Local development will continue.' -ForegroundColor Yellow
+    }
+}
+
 function Show-PostgresDiagnostics {
     Write-Host ''
     Write-Host 'PostgreSQL container status:' -ForegroundColor Yellow
@@ -195,6 +216,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Ensure-LocalEnvironment
+Set-TailscaleAllowedHost
 
 Write-Step 'Starting PostgreSQL'
 & docker compose -f $ComposeFile up -d postgres
@@ -239,7 +261,12 @@ Wait-ForHttp -Name 'Backend' -Url 'http://127.0.0.1:8080/actuator/health' -Attem
 
 if (-not (Test-Http 'http://127.0.0.1:5173/')) {
     Write-Step 'Starting React/Vite frontend'
-    Start-DevTerminal -Name 'frontend' -WorkingDirectory $FrontendDir -Command 'npm run dev' | Out-Null
+    $frontendCommand = if ([string]::IsNullOrWhiteSpace($env:VITE_ALLOWED_HOSTS)) {
+        'npm run dev'
+    } else {
+        "set VITE_ALLOWED_HOSTS=$($env:VITE_ALLOWED_HOSTS) && npm run dev"
+    }
+    Start-DevTerminal -Name 'frontend' -WorkingDirectory $FrontendDir -Command $frontendCommand | Out-Null
 }
 else {
     Write-Host 'Frontend is already running on port 5173.' -ForegroundColor Yellow
@@ -260,6 +287,9 @@ Write-Host 'Smartphone Store is running.' -ForegroundColor Green
 Write-Host 'Frontend: http://127.0.0.1:5173/'
 Write-Host 'Backend:  http://127.0.0.1:8080/'
 Write-Host 'Health:   http://127.0.0.1:8080/actuator/health'
+if (-not [string]::IsNullOrWhiteSpace($env:VITE_ALLOWED_HOSTS)) {
+    Write-Host "Tailscale host allowed by Vite: $($env:VITE_ALLOWED_HOSTS)"
+}
 Write-Host 'Login username: admin'
 Write-Host 'Login password: the value stored in .env.dev.local'
 Write-Host ''
