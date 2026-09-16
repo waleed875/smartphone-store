@@ -165,9 +165,9 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $count.Trim() -ne '1') { throw "Unexpected restored probe count: $count" }
           $flyway = docker run --rm --network host -e PGPASSWORD postgres:18 psql -h 127.0.0.1 -p 5432 -U postgres -d smartphone_store_restore_test -Atqc 'SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1'
           $latestMigration = Get-ChildItem 'backend/src/main/resources/db/migration' -Filter 'V*__*.sql' -File | ForEach-Object {
-            if ($_.Name -match '^V([^_]+)__') { [pscustomobject]@{ Version=$Matches[1]; Sort=[version]$Matches[1] } }
+            if ($_.Name -match '^V(\d+)__') { [pscustomobject]@{ Version=$Matches[1]; Sort=[int]$Matches[1] } }
           } | Sort-Object Sort -Descending | Select-Object -First 1
-          if (-not $latestMigration) { throw 'No Flyway migrations were found in the repository.' }
+          if (-not $latestMigration) { throw 'No integer Flyway migrations were found in the repository.' }
           if ($LASTEXITCODE -ne 0 -or $flyway.Trim() -ne $latestMigration.Version) { throw "Unexpected restored Flyway version: $flyway; expected $($latestMigration.Version)" }
 
       - name: Boot production application from restored database
