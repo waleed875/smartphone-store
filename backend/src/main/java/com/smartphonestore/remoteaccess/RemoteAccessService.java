@@ -1,0 +1,114 @@
+package com.smartphonestore.remoteaccess;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.qrcode.QRCodeWriter;
+import com.smartphonestore.common.ApiException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+
+@Service
+public class RemoteAccessService {
+    private final ObjectMapper json;
+    private final String targetUrl;
+
+    public RemoteAccessService(ObjectMapper json,
+                               @Value("${app.remote-access.target-url:http://127.0.0.1:8080}") String targetUrl) {
+        this.json = json;
+        this.targetUrl = targetUrl;
+    }
+
+    public RemoteAccessStatus status() {
+        CommandResult status = run("tailscale", "status", "--json");
+        if (!status.started()) {
+            return new RemoteAccessStatus(false, false, false, null, null, null,
+                    "Tailscale غير مثبت على هذا الجهاز.");
+        }
+        if (status.exitCode() != 0) {
+            return new RemoteAccessStatus(true, false, false, null, null, null,
+                    "تعذر قراءة حالة Tailscale. افتح Tailscale وسجل الدخول أولاً.");
+        }
+        try {
+            JsonNode root = json.readTree(status.output());
+            boolean connected = "Running".equalsIgnoreCase(root.path("BackendState").asText());
+            String dns = root.path("Self").path("DNSName").asText("").replaceAll("\\.$", "");
+            if (!connected || dns.isBlank()) {
+                return new RemoteAccessStatus(true, connected, false, null, dns.isBlank() ? null : dns, null,
+                        connected ? "فعّل MagicDNS في Tailscale ثم أعد المحاولة." : "Tailscale غير متصل.");
+            }
+            String url = "https://" + dns;
+            CommandResult serve = run("tailscale", "serve", "status");
+            boolean enabled = serve.started() && serve.exitCode() == 0 && serve.output().contains(targetUrl);
+            String qr = enabled ? qrDataUri(url) : null;
+            return new RemoteAccessStatus(true, true, enabled, url, dns, qr,
+                    enabled ? "الهاتف جاهز للاتصال." : "اضغط تفعيل ربط الهاتف مرة واحدة.");
+        } catch (Exception ex) {
+            return new RemoteAccessStatus(true, false, false, null, null, null,
+                    "تعذر تحليل حالة Tailscale.");
+        }
+    }
+
+    public RemoteAccessStatus enable() {
+        RemoteAccessStatus before = status();
+        if (!before.installed()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_INSTALLED", "ثبّت Tailscale وسجل الدخول أولاً.");
+        }
+        if (!before.connected()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_CONNECTED", "Tailscale غير متصل. افتحه وسجل الدخول ثم أعد المحاولة.");
+        }
+        CommandResult result = run("tailscale", "serve", "--bg", "--yes", "--https=443", targetUrl);
+        if (!result.started() || result.exitCode() != 0) {
+            String detail = result.output().isBlank() ? "تعذر تشغيل Tailscale Serve." : result.output();
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_SERVE_FAILED", detail);
+        }
+        RemoteAccessStatus after = status();
+        if (!after.enabled()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_SERVE_NOT_READY", "تم إرسال أمر التفعيل لكن الرابط لم يصبح جاهزًا بعد.");
+        }
+        return after;
+    }
+
+    private CommandResult run(String... command) {
+        Process process;
+        try {
+            process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        } catch (IOException ex) {
+            return new CommandResult(false, -1, "");
+        }
+        try {
+            boolean finished = process.waitFor(Duration.ofSeconds(12).toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                return new CommandResult(true, -1, "انتهت مهلة تنفيذ أمر Tailscale.");
+            }
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            return new CommandResult(true, process.exitValue(), output);
+        } catch (Exception ex) {
+            Thread.currentThread().interrupt();
+            return new CommandResult(true, -1, "تعذر تنفيذ أمر Tailscale.");
+        }
+    }
+
+    private String qrDataUri(String value) throws Exception {
+        var matrix = new QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 260, 260);
+        StringBuilder svg = new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 260' shape-rendering='crispEdges'><rect width='260' height='260' fill='white'/>");
+        for (int y = 0; y < matrix.getHeight(); y++) {
+            for (int x = 0; x < matrix.getWidth(); x++) {
+                if (matrix.get(x, y)) svg.append("<rect x='").append(x).append("' y='").append(y).append("' width='1' height='1' fill='black'/>");
+            }
+        }
+        svg.append("</svg>");
+        return "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(svg.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    public record RemoteAccessStatus(boolean installed, boolean connected, boolean enabled, String url,
+                                     String dnsName, String qrDataUri, String message) {}
+    private record CommandResult(boolean started, int exitCode, String output) {}
+}
