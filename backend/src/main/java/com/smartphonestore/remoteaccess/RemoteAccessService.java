@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 public class RemoteAccessService {
     private static final Pattern BACKEND_STATE = Pattern.compile("\\\"BackendState\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
     private static final Pattern SELF_DNS = Pattern.compile("\\\"Self\\\"\\s*:\\s*\\{.*?\\\"DNSName\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"", Pattern.DOTALL);
+    private static final Pattern LOGIN_URL = Pattern.compile("https://login\\.tailscale\\.com/[^\\s]+", Pattern.CASE_INSENSITIVE);
     private final String configuredTargetUrl;
 
     public RemoteAccessService(@Value("${app.remote-access.target-url:http://127.0.0.1:8080}") String targetUrl) {
@@ -32,11 +33,11 @@ public class RemoteAccessService {
         String targetUrl = effectiveTargetUrl();
         CommandResult status = runTailscale("status", "--json");
         if (!status.started()) {
-            return new RemoteAccessStatus(false, false, false, null, null, null,
+            return new RemoteAccessStatus(false, false, false, null, null, null, null, null,
                     "Tailscale غير مثبت على هذا الجهاز.");
         }
         if (status.exitCode() != 0) {
-            return new RemoteAccessStatus(true, false, false, null, null, null,
+            return new RemoteAccessStatus(true, false, false, null, null, null, null, null,
                     "تعذر قراءة حالة Tailscale. افتح Tailscale وسجل الدخول أولاً.");
         }
         try {
@@ -45,19 +46,41 @@ public class RemoteAccessService {
             String dns = match(SELF_DNS, status.output());
             if (dns != null) dns = dns.replaceAll("\\.$", "");
             if (!connected || dns == null || dns.isBlank()) {
-                return new RemoteAccessStatus(true, connected, false, null, dns, null,
-                        connected ? "فعّل MagicDNS في Tailscale ثم أعد المحاولة." : "Tailscale غير متصل.");
+                String message = connected
+                        ? "الاتصال يعمل لكن اسم MagicDNS غير متوفر بعد. أعد الفحص بعد لحظات."
+                        : describeDisconnectedState(backendState);
+                return new RemoteAccessStatus(true, connected, false, null, dns, null, backendState, null, message);
             }
             String url = "https://" + dns;
             CommandResult serve = runTailscale("serve", "status");
             boolean enabled = serve.started() && serve.exitCode() == 0 && serve.output().contains(targetUrl);
             String qr = enabled ? qrDataUri(url) : null;
-            return new RemoteAccessStatus(true, true, enabled, url, dns, qr,
+            return new RemoteAccessStatus(true, true, enabled, url, dns, qr, backendState, null,
                     enabled ? "الهاتف جاهز للاتصال." : "اضغط تفعيل ربط الهاتف مرة واحدة.");
         } catch (Exception ex) {
-            return new RemoteAccessStatus(true, false, false, null, null, null,
+            return new RemoteAccessStatus(true, false, false, null, null, null, null, null,
                     "تعذر تحليل حالة Tailscale.");
         }
+    }
+
+    public RemoteAccessStatus connect() {
+        RemoteAccessStatus before = status();
+        if (!before.installed()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_INSTALLED", "ثبّت Tailscale أولاً.");
+        }
+        if (before.connected()) return before;
+
+        CommandResult result = runTailscaleWithTimeout(Duration.ofSeconds(10), "up", "--timeout=8s");
+        String loginUrl = match(LOGIN_URL, result.output());
+        RemoteAccessStatus after = status();
+        if (after.connected()) return after;
+        if (loginUrl != null) {
+            return new RemoteAccessStatus(true, false, false, null, after.dnsName(), null,
+                    after.backendState(), loginUrl, "يلزم تسجيل الدخول إلى Tailscale. افتح الرابط ثم عد واضغط إعادة الفحص.");
+        }
+        String detail = result.output().isBlank() ? after.message() : result.output();
+        return new RemoteAccessStatus(true, false, false, null, after.dnsName(), null,
+                after.backendState(), null, detail);
     }
 
     public RemoteAccessStatus enable() {
@@ -66,7 +89,7 @@ public class RemoteAccessService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_INSTALLED", "ثبّت Tailscale وسجل الدخول أولاً.");
         }
         if (!before.connected()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_CONNECTED", "Tailscale غير متصل. افتحه وسجل الدخول ثم أعد المحاولة.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_CONNECTED", "Tailscale غير متصل. استخدم زر اتصال بـ Tailscale أولاً.");
         }
         String targetUrl = effectiveTargetUrl();
         CommandResult result = runTailscale("serve", "--bg", "--yes", "--https=443", targetUrl);
@@ -79,6 +102,16 @@ public class RemoteAccessService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_SERVE_NOT_READY", "تم إرسال أمر التفعيل لكن الرابط لم يصبح جاهزًا بعد.");
         }
         return after;
+    }
+
+    private String describeDisconnectedState(String state) {
+        if (state == null || state.isBlank()) return "Tailscale غير متصل. اضغط اتصال بـ Tailscale.";
+        return switch (state.toLowerCase(Locale.ROOT)) {
+            case "needslogin" -> "Tailscale يحتاج تسجيل دخول. اضغط اتصال بـ Tailscale للحصول على رابط الدخول.";
+            case "stopped" -> "Tailscale متوقف. اضغط اتصال بـ Tailscale لتشغيله.";
+            case "starting", "nocontrol" -> "Tailscale يحاول الاتصال. انتظر لحظات ثم أعد الفحص.";
+            default -> "Tailscale غير متصل (" + state + "). اضغط اتصال بـ Tailscale.";
+        };
     }
 
     private String effectiveTargetUrl() {
@@ -98,15 +131,20 @@ public class RemoteAccessService {
     }
 
     private String match(Pattern pattern, String input) {
+        if (input == null) return null;
         var matcher = pattern.matcher(input);
         return matcher.find() ? matcher.group(1) : null;
     }
 
     private CommandResult runTailscale(String... args) {
+        return runTailscaleWithTimeout(Duration.ofSeconds(12), args);
+    }
+
+    private CommandResult runTailscaleWithTimeout(Duration timeout, String... args) {
         String[] command = new String[args.length + 1];
         command[0] = tailscaleExecutable();
         System.arraycopy(args, 0, command, 1, args.length);
-        return run(command);
+        return run(timeout, command);
     }
 
     private String tailscaleExecutable() {
@@ -127,7 +165,7 @@ public class RemoteAccessService {
         return "tailscale";
     }
 
-    private CommandResult run(String... command) {
+    private CommandResult run(Duration timeout, String... command) {
         Process process;
         try {
             process = new ProcessBuilder(command).redirectErrorStream(true).start();
@@ -135,10 +173,11 @@ public class RemoteAccessService {
             return new CommandResult(false, -1, "");
         }
         try {
-            boolean finished = process.waitFor(Duration.ofSeconds(12).toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+            boolean finished = process.waitFor(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
             if (!finished) {
                 process.destroyForcibly();
-                return new CommandResult(true, -1, "انتهت مهلة تنفيذ أمر Tailscale.");
+                String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+                return new CommandResult(true, -1, output.isBlank() ? "انتهت مهلة تنفيذ أمر Tailscale." : output);
             }
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
             return new CommandResult(true, process.exitValue(), output);
@@ -163,6 +202,7 @@ public class RemoteAccessService {
     }
 
     public record RemoteAccessStatus(boolean installed, boolean connected, boolean enabled, String url,
-                                     String dnsName, String qrDataUri, String message) {}
+                                     String dnsName, String qrDataUri, String backendState, String loginUrl,
+                                     String message) {}
     private record CommandResult(boolean started, int exitCode, String output) {}
 }
