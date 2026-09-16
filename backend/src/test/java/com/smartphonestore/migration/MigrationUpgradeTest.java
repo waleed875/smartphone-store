@@ -66,6 +66,10 @@ class MigrationUpgradeTest {
                     assertTrue(rs.next());
                     assertTrue(rs.getBoolean(1));
                 }
+                try(ResultSet rs=s.executeQuery("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='store_settings' AND column_name='initial_setup_completed_at')")){
+                    assertTrue(rs.next());
+                    assertTrue(rs.getBoolean(1));
+                }
                 try(ResultSet rs=s.executeQuery("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='product_variants' AND column_name='warranty_days')")){
                     assertTrue(rs.next());
                     assertTrue(rs.getBoolean(1));
