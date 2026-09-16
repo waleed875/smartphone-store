@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
@@ -17,15 +19,16 @@ import java.util.Base64;
 @Service
 public class RemoteAccessService {
     private final ObjectMapper json;
-    private final String targetUrl;
+    private final String configuredTargetUrl;
 
     public RemoteAccessService(ObjectMapper json,
                                @Value("${app.remote-access.target-url:http://127.0.0.1:8080}") String targetUrl) {
         this.json = json;
-        this.targetUrl = targetUrl;
+        this.configuredTargetUrl = targetUrl;
     }
 
     public RemoteAccessStatus status() {
+        String targetUrl = effectiveTargetUrl();
         CommandResult status = run("tailscale", "status", "--json");
         if (!status.started()) {
             return new RemoteAccessStatus(false, false, false, null, null, null,
@@ -63,6 +66,7 @@ public class RemoteAccessService {
         if (!before.connected()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_NOT_CONNECTED", "Tailscale غير متصل. افتحه وسجل الدخول ثم أعد المحاولة.");
         }
+        String targetUrl = effectiveTargetUrl();
         CommandResult result = run("tailscale", "serve", "--bg", "--yes", "--https=443", targetUrl);
         if (!result.started() || result.exitCode() != 0) {
             String detail = result.output().isBlank() ? "تعذر تشغيل Tailscale Serve." : result.output();
@@ -73,6 +77,22 @@ public class RemoteAccessService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "TAILSCALE_SERVE_NOT_READY", "تم إرسال أمر التفعيل لكن الرابط لم يصبح جاهزًا بعد.");
         }
         return after;
+    }
+
+    private String effectiveTargetUrl() {
+        if ("http://127.0.0.1:8080".equals(configuredTargetUrl) && portOpen(5173)) {
+            return "http://127.0.0.1:5173";
+        }
+        return configuredTargetUrl;
+    }
+
+    private boolean portOpen(int port) {
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 180);
+            return true;
+        } catch (IOException ex) {
+            return false;
+        }
     }
 
     private CommandResult run(String... command) {
@@ -90,9 +110,11 @@ public class RemoteAccessService {
             }
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
             return new CommandResult(true, process.exitValue(), output);
-        } catch (Exception ex) {
+        } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return new CommandResult(true, -1, "تعذر تنفيذ أمر Tailscale.");
+        } catch (IOException ex) {
+            return new CommandResult(true, -1, "تعذر قراءة ناتج أمر Tailscale.");
         }
     }
 
