@@ -122,9 +122,30 @@ function Ensure-LocalEnvironment {
     }
 }
 
+function Show-PostgresDiagnostics {
+    Write-Host ''
+    Write-Host 'PostgreSQL container status:' -ForegroundColor Yellow
+    & docker compose -f $ComposeFile ps postgres
+    Write-Host ''
+    Write-Host 'Last PostgreSQL log lines:' -ForegroundColor Yellow
+    & docker compose -f $ComposeFile logs --tail 80 postgres
+}
+
 function Wait-ForPostgres {
     Write-Step 'Waiting for PostgreSQL 18'
     for ($i = 0; $i -lt 45; $i++) {
+        $containerId = (& docker compose -f $ComposeFile ps -q postgres 2>$null | Select-Object -First 1)
+        if ([string]::IsNullOrWhiteSpace($containerId)) {
+            Show-PostgresDiagnostics
+            throw 'PostgreSQL container was not created.'
+        }
+
+        $running = (& docker inspect -f '{{.State.Running}}' $containerId 2>$null).Trim()
+        if ($running -ne 'true') {
+            Show-PostgresDiagnostics
+            throw 'PostgreSQL container stopped during startup. See the log above.'
+        }
+
         & docker compose -f $ComposeFile exec -T postgres pg_isready -U smartphone_store -d smartphone_store *> $null
         if ($LASTEXITCODE -eq 0) {
             Write-Host 'PostgreSQL is ready.' -ForegroundColor Green
@@ -132,7 +153,8 @@ function Wait-ForPostgres {
         }
         Start-Sleep -Seconds 2
     }
-    throw 'PostgreSQL did not become ready. Check Docker Desktop and the postgres container logs.'
+    Show-PostgresDiagnostics
+    throw 'PostgreSQL did not become ready in time.'
 }
 
 function Wait-ForHttp([string]$Name, [string]$Url, [int]$Attempts) {
@@ -177,6 +199,7 @@ Ensure-LocalEnvironment
 Write-Step 'Starting PostgreSQL'
 & docker compose -f $ComposeFile up -d postgres
 if ($LASTEXITCODE -ne 0) {
+    Show-PostgresDiagnostics
     throw 'docker compose failed to start PostgreSQL.'
 }
 Wait-ForPostgres
