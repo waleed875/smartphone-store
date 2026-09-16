@@ -9,10 +9,27 @@ param(
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Assert-LocalDatabaseHost $DbHost
-if ($RetentionDays -lt 1 -or $RetentionDays -gt 3650) { throw 'RetentionDays must be between 1 and 3650.' }
 
 $pgDump = if ([string]::IsNullOrWhiteSpace($PgDumpPath)) { Find-PostgresTool 'pg_dump' } else { (Resolve-Path $PgDumpPath).Path }
 $password = Read-DbPassword $InstallDir
+
+if (-not $PSBoundParameters.ContainsKey('RetentionDays')) {
+    try {
+        $psql = Find-PostgresTool 'psql'
+        $env:PGPASSWORD = $password
+        $configured = (& $psql -h $DbHost -p $DbPort -U $DbUser -d $DbName -tA -c 'SELECT backup_retention_days FROM store_settings WHERE id=1;' 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $configured -match '^\d+$') {
+            $RetentionDays = [int]$configured
+            Write-Host "Backup retention loaded from store settings: $RetentionDays day(s)"
+        }
+    } catch {
+        Write-Warning 'Could not read backup retention from store settings; using the script default.'
+    } finally {
+        Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    }
+}
+if ($RetentionDays -lt 1 -or $RetentionDays -gt 3650) { throw 'RetentionDays must be between 1 and 3650.' }
+
 $backupDir = Join-Path $InstallDir 'backups'
 New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
