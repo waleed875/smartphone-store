@@ -19,9 +19,13 @@ public final class CatalogDtos {
          @NotNull @PositiveOrZero @Digits(integer=14,fraction=4) BigDecimal salePrice,
          @NotNull @PositiveOrZero @Digits(integer=14,fraction=4) BigDecimal minimumPrice,
          @Min(0) @Max(1000000) int reorderLevel,
-         @Min(0) @Max(3650) int warrantyDays) {
+         @Min(0) @Max(3650) int warrantyDays,
+         @Size(max=160) String barcode) {
         public VariantRequest(String name,String sku,BigDecimal salePrice,BigDecimal minimumPrice,int reorderLevel) {
-            this(name,sku,salePrice,minimumPrice,reorderLevel,0);
+            this(name,sku,salePrice,minimumPrice,reorderLevel,0,null);
+        }
+        public VariantRequest(String name,String sku,BigDecimal salePrice,BigDecimal minimumPrice,int reorderLevel,int warrantyDays) {
+            this(name,sku,salePrice,minimumPrice,reorderLevel,warrantyDays,null);
         }
     }
     public record VariantUpdate(@NotBlank @Size(max=160) String name,
