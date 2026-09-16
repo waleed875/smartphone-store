@@ -8,7 +8,7 @@ const previewUser: UserProfile = {
   displayName: 'عرض تجريبي',
   roles: ['OWNER'],
   permissions: [
-    'SALE_CREATE','SALE_VIEW','SALE_RETURN','CUSTOMER_VIEW','CUSTOMER_MANAGE',
+    'USER_MANAGE','ROLE_VIEW','SALE_CREATE','SALE_VIEW','SALE_RETURN','CUSTOMER_VIEW','CUSTOMER_MANAGE',
     'WARRANTY_VIEW','WARRANTY_MANAGE','CASH_SESSION','CASH_MANAGE','EXPENSE_CREATE',
     'ACCOUNTING_VIEW','REPORT_VIEW','REPORT_PROFIT_VIEW','PRODUCT_VIEW','PRODUCT_CREATE',
     'PRODUCT_EDIT','PRODUCT_VIEW_COST','INVENTORY_VIEW','INVENTORY_OPENING','SUPPLIER_VIEW',
@@ -33,6 +33,7 @@ const copy: Record<View, { title: string; description: string; stats: [string, s
   expenses: { title: 'المصروفات', description: 'تسجيل المصروفات وتصنيفها وربطها بالحسابات.', stats: [['اليوم','320'],['هذا الشهر','4,850'],['أكبر فئة','إيجار'],['عدد العمليات','19']] },
   accounting: { title: 'المحاسبة', description: 'قيود مزدوجة ودليل حسابات وأرصدة مالية.', stats: [['قيود اليوم','44'],['مدين','12,550'],['دائن','12,550'],['الحالة','متوازن']] },
   reports: { title: 'التقارير', description: 'مبيعات وربح ومخزون وذمم وتقارير تشغيلية.', stats: [['المبيعات','4,850'],['مجمل الربح','1,140'],['المصروفات','320'],['صافي الربح','820']] },
+  admin: { title: 'المستخدمون والصلاحيات', description: 'إدارة حسابات الموظفين والأدوار والصلاحيات من واجهة واحدة.', stats: [['المستخدمون','8'],['الحسابات النشطة','7'],['الأدوار','6'],['الصلاحيات','33']] },
 }
 
 const rows: Record<View, [string, string, string, string][]> = {
@@ -52,6 +53,7 @@ const rows: Record<View, [string, string, string, string][]> = {
   expenses: [['إيجار','معتمد','EXP-0017','1,200'],['كهرباء','معتمد','EXP-0018','180'],['نقل','معتمد','EXP-0019','45']],
   accounting: [['JE-00421','متوازن','مبيعات نقدية','950'],['JE-00420','متوازن','تكلفة بضاعة مباعة','850'],['JE-00419','متوازن','مصروف نقل','45']],
   reports: [['مبيعات اليوم','جاهز','16/09/2026','4,850'],['تقييم المخزون','جاهز','16/09/2026','86,400'],['الذمم المدينة','جاهز','16/09/2026','3,200']],
+  admin: [['admin','صاحب المتجر / نشط','OWNER','كل الصلاحيات'],['cashier1','كاشير / نشط','CASHIER','بيع ومخزون'],['accountant','محاسب / نشط','ACCOUNTANT','محاسبة وتقارير']],
 }
 
 export function PreviewApp() {

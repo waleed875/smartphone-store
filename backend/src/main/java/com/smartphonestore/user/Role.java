@@ -43,4 +43,5 @@ public class Role {
     public String getCode() { return code; }
     public String getNameAr() { return nameAr; }
     public Set<Permission> getPermissions() { return permissions; }
+    public void setNameAr(String nameAr) { this.nameAr = nameAr; }
 }
