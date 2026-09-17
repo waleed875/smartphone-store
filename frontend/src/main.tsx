@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { PreviewApp } from './PreviewApp'
 import './styles/index.css'
+import './styles/ux-v2.css'
 
 const isPreview = import.meta.env.VITE_PREVIEW_MODE === 'true'
 
