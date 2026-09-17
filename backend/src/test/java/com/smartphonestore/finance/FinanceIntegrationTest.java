@@ -11,19 +11,22 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import static com.smartphonestore.finance.FinanceDtos.*;
+import static com.smartphonestore.finance.AccountingManagementDtos.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL",matches=".+")
 class FinanceIntegrationTest {
  @DynamicPropertySource static void db(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TEST_DB_URL"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("TEST_DB_USERNAME","postgres"));r.add("spring.datasource.password",()->System.getenv().getOrDefault("TEST_DB_PASSWORD","postgres"));}
- @Autowired FinanceService finance; @Autowired AccountingQueryService accountingQuery; @Autowired UserRepository users; @Autowired JdbcTemplate jdbc;
+ @Autowired FinanceService finance; @Autowired AccountingQueryService accountingQuery; @Autowired AccountingManagementService accountingManagement; @Autowired UserRepository users; @Autowired JdbcTemplate jdbc;
  AuthenticatedUser actor; UUID cash,category;
  @BeforeEach void setup(){var u=users.findAll().stream().findFirst().orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of());cash=jdbc.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);category=jdbc.queryForObject("SELECT id FROM expense_categories WHERE code='GENERAL'",UUID.class);}
  String currency(){String letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ";for(int tries=0;tries<100;tries++){String c=""+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26));if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM cash_sessions WHERE currency=? AND status='OPEN')",Boolean.class,c)))return c;}throw new IllegalStateException();}
+ LocalDate unusedDate(){for(int i=0;i<100;i++){LocalDate d=LocalDate.of(2100+ThreadLocalRandom.current().nextInt(500),1,1).plusDays(ThreadLocalRandom.current().nextInt(300));if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM fiscal_periods WHERE ? BETWEEN start_date AND end_date)",Boolean.class,d)))return d;}throw new IllegalStateException();}
 
  @Test void cashExpenseRequiresOpenSession(){String c=currency();var e=assertThrows(ApiException.class,()->finance.createExpense(UUID.randomUUID(),new ExpenseRequest(category,cash,c,new BigDecimal("20"),"Rent",""),actor));assertEquals("CASH_SESSION_REQUIRED",e.getCode());}
 
@@ -38,6 +41,12 @@ class FinanceIntegrationTest {
  @Test void journalDetailReturnsBalancedLines(){String c=currency();finance.open(UUID.randomUUID(),new OpenSessionRequest(c,new BigDecimal("100"),""),actor);var expense=finance.createExpense(UUID.randomUUID(),new ExpenseRequest(category,cash,c,new BigDecimal("15"),"Detail test",""),actor);UUID journalId=jdbc.queryForObject("SELECT id FROM journal_entries WHERE source_id=?",UUID.class,expense.id());var detail=accountingQuery.journal(journalId);assertEquals("EXPENSE",detail.sourceType());assertEquals(expense.id(),detail.sourceId());assertEquals(2,detail.lines().size());assertEquals(new BigDecimal(detail.debit()),new BigDecimal(detail.credit()));}
 
  @Test void expenseIdempotencyRejectsDifferentPayload(){String c=currency();finance.open(UUID.randomUUID(),new OpenSessionRequest(c,new BigDecimal("100"),""),actor);UUID key=UUID.randomUUID();var one=finance.createExpense(key,new ExpenseRequest(category,cash,c,new BigDecimal("10"),"One",""),actor);var same=finance.createExpense(key,new ExpenseRequest(category,cash,c,new BigDecimal("10"),"One",""),actor);assertEquals(one.id(),same.id());var err=assertThrows(ApiException.class,()->finance.createExpense(key,new ExpenseRequest(category,cash,c,new BigDecimal("11"),"Other",""),actor));assertEquals("IDEMPOTENCY_CONFLICT",err.getCode());}
+
+ @Test void manualJournalPostsBalancedEntryAndIsIdempotent(){LocalDate date=unusedDate();var request=new ManualJournalRequest(date,"Manual balance",List.of(new ManualJournalLineRequest("1000","25.0000","0"),new ManualJournalLineRequest("3010","0","25.0000")));UUID key=UUID.randomUUID();var one=accountingManagement.createManual(key,request,actor);var same=accountingManagement.createManual(key,request,actor);assertEquals(one.id(),same.id());var detail=accountingQuery.journal(one.entryId());assertEquals("MANUAL_JOURNAL",detail.sourceType());assertEquals(new BigDecimal(detail.debit()),new BigDecimal(detail.credit()));assertEquals(date,jdbc.queryForObject("SELECT accounting_date FROM journal_entries WHERE id=?",LocalDate.class,one.entryId()));}
+
+ @Test void manualJournalRejectsUnbalancedEntry(){LocalDate date=unusedDate();var request=new ManualJournalRequest(date,"Bad balance",List.of(new ManualJournalLineRequest("1000","25.0000","0"),new ManualJournalLineRequest("3010","0","20.0000")));var error=assertThrows(ApiException.class,()->accountingManagement.createManual(UUID.randomUUID(),request,actor));assertEquals("UNBALANCED_JOURNAL",error.getCode());}
+
+ @Test void closedFiscalPeriodBlocksManualPosting(){LocalDate date=unusedDate();var period=accountingManagement.createPeriod(new FiscalPeriodCreateRequest("Closed test "+UUID.randomUUID(),date,date.plusDays(5)),actor);accountingManagement.closePeriod(period.id(),actor);var request=new ManualJournalRequest(date.plusDays(1),"Blocked",List.of(new ManualJournalLineRequest("1000","10.0000","0"),new ManualJournalLineRequest("3010","0","10.0000")));var error=assertThrows(ApiException.class,()->accountingManagement.createManual(UUID.randomUUID(),request,actor));assertEquals("FISCAL_PERIOD_CLOSED",error.getCode());}
 
  @Test void trialBalanceStaysBalanced(){var lines=finance.trialBalance();BigDecimal dr=lines.stream().map(x->new BigDecimal(x.totalDebit())).reduce(BigDecimal.ZERO,BigDecimal::add);BigDecimal cr=lines.stream().map(x->new BigDecimal(x.totalCredit())).reduce(BigDecimal.ZERO,BigDecimal::add);assertEquals(0,dr.compareTo(cr));}
 }
