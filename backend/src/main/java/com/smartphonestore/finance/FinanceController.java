@@ -7,6 +7,7 @@ import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
 import java.util.*;
 import static com.smartphonestore.finance.FinanceDtos.*;
 
@@ -58,7 +59,11 @@ public class FinanceController {
 
  @GetMapping("/accounting/journals")
  @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
- public Page<JournalView> journals(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size){return service.journals(page,size);}
+ public Page<JournalView> journals(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size,@RequestParam(required=false) String sourceType,@RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to){return service.journals(page,size,sourceType,from,to);}
+
+ @GetMapping("/accounting/journals/{id}")
+ @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
+ public JournalDetailView journal(@PathVariable UUID id){return service.journal(id);}
 
  @GetMapping("/accounting/ledger/{code}")
  @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
