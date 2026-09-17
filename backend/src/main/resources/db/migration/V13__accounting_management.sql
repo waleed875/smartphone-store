@@ -3,6 +3,12 @@ ALTER TABLE accounts ADD COLUMN active BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE accounts ADD COLUMN system_account BOOLEAN NOT NULL DEFAULT false;
 UPDATE accounts SET system_account=true WHERE code IN ('1000','1100','1200','2000','2100','3000','3010','3100','4000','4190','5000','5100','5190');
 
+ALTER TABLE journal_entries ADD COLUMN accounting_date DATE;
+UPDATE journal_entries SET accounting_date=(created_at AT TIME ZONE 'UTC')::date WHERE accounting_date IS NULL;
+ALTER TABLE journal_entries ALTER COLUMN accounting_date SET DEFAULT current_date;
+ALTER TABLE journal_entries ALTER COLUMN accounting_date SET NOT NULL;
+CREATE INDEX journal_entries_accounting_date_idx ON journal_entries(accounting_date,id);
+
 CREATE TABLE fiscal_periods (
  id UUID PRIMARY KEY,
  name VARCHAR(120) NOT NULL CHECK (btrim(name)<>''),
