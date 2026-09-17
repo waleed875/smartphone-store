@@ -14,8 +14,8 @@ import static com.smartphonestore.finance.FinanceDtos.*;
 @RestController
 @RequestMapping("/api/v1")
 public class FinanceController {
- private final FinanceService service; private final CashCloseService closeService;
- public FinanceController(FinanceService service,CashCloseService closeService){this.service=service;this.closeService=closeService;}
+ private final FinanceService service; private final CashCloseService closeService; private final AccountingQueryService accounting;
+ public FinanceController(FinanceService service,CashCloseService closeService,AccountingQueryService accounting){this.service=service;this.closeService=closeService;this.accounting=accounting;}
 
  @GetMapping("/finance/expense-categories")
  @PreAuthorize("hasAuthority('EXPENSE_CREATE') or hasAuthority('ACCOUNTING_VIEW')")
@@ -59,11 +59,11 @@ public class FinanceController {
 
  @GetMapping("/accounting/journals")
  @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
- public Page<JournalView> journals(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size,@RequestParam(required=false) String sourceType,@RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to){return service.journals(page,size,sourceType,from,to);}
+ public Page<JournalView> journals(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size,@RequestParam(required=false) String sourceType,@RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to){return accounting.journals(page,size,sourceType,from,to);}
 
  @GetMapping("/accounting/journals/{id}")
  @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
- public JournalDetailView journal(@PathVariable UUID id){return service.journal(id);}
+ public JournalDetailView journal(@PathVariable UUID id){return accounting.journal(id);}
 
  @GetMapping("/accounting/ledger/{code}")
  @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
