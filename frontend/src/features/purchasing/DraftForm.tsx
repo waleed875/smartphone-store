@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { api } from '../../api/client'
 import { BarcodeScanner } from '../../components/BarcodeScanner'
+import { CurrencySelect } from '../../components/CurrencySelect'
 import { ErrorBox, Field, Modal, useDebounce, useResource } from '../../components/ui'
 import type { Masters, Page, Variant } from '../catalog/types'
 import { p } from './ar'
@@ -14,7 +15,7 @@ export function DraftForm({initial,onClose,onDone}:{initial?:Draft;onClose:()=>v
   const [supplierId,setSupplier]=useState(h?.supplierId??''),[supplierName,setSupplierName]=useState(h?.supplierName??'')
   const [supplierQ,setSupplierQ]=useState(''),[productQ,setProductQ]=useState('')
   const [warehouseId,setWarehouse]=useState(h?.warehouseId??''),[documentDate,setDate]=useState(h?.documentDate??today())
-  const [currency,setCurrency]=useState(h?.currency??''),[invoice,setInvoice]=useState(h?.supplierInvoice??''),[notes,setNotes]=useState(h?.notes??'')
+  const [currency,setCurrency]=useState(h?.currency??'USD'),[invoice,setInvoice]=useState(h?.supplierInvoice??''),[notes,setNotes]=useState(h?.notes??'')
   const [discount,setDiscount]=useState(h?.discount??'0'),[lines,setLines]=useState<EditLine[]>(initial?.lines.map(l=>({...l,quantity:String(l.quantity)}))??[])
   const [scan,setScan]=useState(false),[dirty,setDirty]=useState(false),[scanningLookup,setScanningLookup]=useState(false)
   const state=useSave(),locked=state.busy||state.uncertain
@@ -34,9 +35,9 @@ export function DraftForm({initial,onClose,onDone}:{initial?:Draft;onClose:()=>v
   function close(){if(!state.busy&&(!dirty&&!state.uncertain||window.confirm(p.leave)))onClose()}
   function submit(e:FormEvent){
     e.preventDefault()
-    if(!preview||!supplierId||!warehouseId){state.setError(p.fieldsError);return}
+    if(!preview||!supplierId||!warehouseId||!currency){state.setError(p.fieldsError);return}
     try {
-      const data:DraftInput={supplierId,supplierInvoice:invoice,warehouseId,documentDate,currency:currency.toUpperCase(),discount:format4(money4(discount)),notes,
+      const data:DraftInput={supplierId,supplierInvoice:invoice,warehouseId,documentDate,currency,discount:format4(money4(discount)),notes,
         lines:lines.map(l=>({variantId:l.variantId,quantity:quantity(l.quantity),unitCost:format4(money4(l.unitCost,false))}))}
       void state.save<Draft>(h?`/purchase-drafts/${h.id}`:'/purchase-drafts',h?'PUT':'POST',h?{data,version:h.version}:data,onDone)
     } catch{state.setError(p.fieldsError)}
@@ -50,7 +51,7 @@ export function DraftForm({initial,onClose,onDone}:{initial?:Draft;onClose:()=>v
       <Field label={p.warehouse}><select required value={warehouseId} onChange={e=>{changed();setWarehouse(e.target.value)}}><option value="">{p.choose}</option>{masters.data?.warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
       <Field label={p.invoice} hint={p.optional}><input maxLength={80} value={invoice} onChange={e=>{changed();setInvoice(e.target.value)}}/></Field>
       <Field label={p.date}><input type="date" required min="1900-01-01" max="2200-12-31" value={documentDate} onChange={e=>{changed();setDate(e.target.value)}}/></Field>
-      <Field label={p.currency} hint={p.currencyHint}><input dir="ltr" required pattern="[A-Z]{3}" maxLength={3} value={currency} placeholder="USD" onChange={e=>{changed();setCurrency(e.target.value.toUpperCase())}}/></Field>
+      <Field label={p.currency} hint={p.currencyHint}><CurrencySelect required value={currency} onChange={value=>{changed();setCurrency(value)}}/></Field>
     </div>{suppliers.data&&suppliers.data.total>25&&<small>{p.limited}</small>}
     <h3>{p.lines}</h3><div className="purchase-toolbar"><input aria-label={p.findProduct} placeholder={p.findProduct} maxLength={160} value={productQ} onChange={e=>setProductQ(e.target.value)}/><button type="button" onClick={()=>setScan(true)} disabled={scanningLookup}>{p.scan}</button></div>
     <div className="purchase-results" aria-label={p.lines}>{products.data?.items.filter(v=>v.active).map(v=><button type="button" key={v.id} disabled={lines.some(l=>l.variantId===v.id)||lines.length>=100} onClick={()=>add(v)}><span>{v.productName} / {v.name}<small><bdi>{v.sku}</bdi></small></span><span>+ {p.add}</span></button>)}</div>
