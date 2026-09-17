@@ -25,6 +25,15 @@ CREATE TABLE fiscal_periods (
 CREATE UNIQUE INDEX fiscal_periods_range_key ON fiscal_periods(start_date,end_date);
 CREATE INDEX fiscal_periods_dates_idx ON fiscal_periods(start_date,end_date,status);
 
+CREATE FUNCTION reject_closed_period_posting() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM fiscal_periods WHERE status='CLOSED' AND NEW.accounting_date BETWEEN start_date AND end_date) THEN
+  RAISE EXCEPTION 'Cannot post into a closed fiscal period' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER journal_closed_period_guard BEFORE INSERT ON journal_entries FOR EACH ROW EXECUTE FUNCTION reject_closed_period_posting();
+
 CREATE TABLE manual_journals (
  id UUID PRIMARY KEY,
  document_number VARCHAR(40) NOT NULL UNIQUE,
