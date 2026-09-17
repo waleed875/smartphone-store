@@ -13,7 +13,8 @@ import static com.smartphonestore.inventory.InventoryDtos.*;
 @RequestMapping("/api/v1/inventory")
 public class InventoryController {
     private final InventoryService service;
-    public InventoryController(InventoryService service) { this.service=service; }
+    private final InventoryAdjustmentService adjustmentService;
+    public InventoryController(InventoryService service, InventoryAdjustmentService adjustmentService) { this.service=service; this.adjustmentService=adjustmentService; }
     private boolean cost(AuthenticatedUser user) { return user.authorities().contains("PRODUCT_VIEW_COST"); }
     @GetMapping("/summary") @PreAuthorize("hasAuthority('INVENTORY_VIEW')")
     public Summary summary(@AuthenticationPrincipal AuthenticatedUser user) {return service.summary(cost(user));}
@@ -25,4 +26,6 @@ public class InventoryController {
     public Page<Movement> movements(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="25") int size,@AuthenticationPrincipal AuthenticatedUser user) {return service.movements(page,size,cost(user));}
     @PostMapping("/opening") @PreAuthorize("hasAuthority('INVENTORY_OPENING') and hasAuthority('PRODUCT_VIEW_COST')")
     public OpeningResult open(@RequestHeader("Idempotency-Key") UUID key,@Valid @RequestBody OpeningRequest request,@AuthenticationPrincipal AuthenticatedUser user) {return service.open(key,request,user);}
+    @PostMapping("/adjustments/in") @PreAuthorize("hasAuthority('INVENTORY_OPENING') and hasAuthority('PRODUCT_VIEW_COST')")
+    public AdjustmentResult adjustIn(@RequestHeader("Idempotency-Key") UUID key,@Valid @RequestBody AdjustmentInRequest request,@AuthenticationPrincipal AuthenticatedUser user) {return adjustmentService.add(key,request,user);}
 }
