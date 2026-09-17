@@ -4,4 +4,6 @@ export type Expense={id:string;expenseNumber:string;category:string;paymentMetho
 export type Account={code:string;name:string;kind:string}
 export type TrialBalanceLine={code:string;name:string;kind:string;totalDebit:string;totalCredit:string;debitBalance:string;creditBalance:string}
 export type Journal={id:string;sourceType:string;sourceId:string;debit:string;credit:string;createdAt:string}
+export type JournalLine={accountCode:string;accountName:string;debit:string;credit:string}
+export type JournalDetail={id:string;sourceType:string;sourceId:string;createdBy:string;createdAt:string;debit:string;credit:string;lines:JournalLine[]}
 export type LedgerLine={entryId:string;sourceType:string;sourceId:string;debit:string;credit:string;runningBalance:string;createdAt:string}
