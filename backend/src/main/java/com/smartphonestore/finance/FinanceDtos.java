@@ -3,7 +3,6 @@ package com.smartphonestore.finance;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.UUID;
 
 public final class FinanceDtos {
@@ -18,6 +17,6 @@ public final class FinanceDtos {
  public record ExpenseView(UUID id,String expenseNumber,String category,String paymentMethod,String currency,String amount,String description,String reference,Instant spentAt){}
  public record AccountView(String code,String name,String kind){}
  public record TrialBalanceLine(String code,String name,String kind,String totalDebit,String totalCredit,String debitBalance,String creditBalance){}
- public record JournalView(UUID id,String sourceType,UUID sourceId,String debit,String credit,LocalDate accountingDate,Instant createdAt){}
- public record LedgerLine(UUID entryId,String sourceType,UUID sourceId,String debit,String credit,String runningBalance,LocalDate accountingDate,Instant createdAt){}
+ public record JournalView(UUID id,String sourceType,UUID sourceId,String debit,String credit,Instant createdAt){}
+ public record LedgerLine(UUID entryId,String sourceType,UUID sourceId,String debit,String credit,String runningBalance,Instant createdAt){}
 }
