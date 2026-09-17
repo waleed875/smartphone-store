@@ -9,12 +9,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
 import static com.smartphonestore.finance.FinanceDtos.*;
+import static com.smartphonestore.finance.AccountingDtos.*;
 
 @RestController
 @RequestMapping("/api/v1")
 public class FinanceController {
- private final FinanceService service; private final CashCloseService closeService;
- public FinanceController(FinanceService service,CashCloseService closeService){this.service=service;this.closeService=closeService;}
+ private final FinanceService service; private final CashCloseService closeService; private final AccountingQueryService accountingQuery;
+ public FinanceController(FinanceService service,CashCloseService closeService,AccountingQueryService accountingQuery){this.service=service;this.closeService=closeService;this.accountingQuery=accountingQuery;}
 
  @GetMapping("/finance/expense-categories")
  @PreAuthorize("hasAuthority('EXPENSE_CREATE') or hasAuthority('ACCOUNTING_VIEW')")
@@ -59,6 +60,10 @@ public class FinanceController {
  @GetMapping("/accounting/journals")
  @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
  public Page<JournalView> journals(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size){return service.journals(page,size);}
+
+ @GetMapping("/accounting/journals/{id}")
+ @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
+ public JournalDetailView journal(@PathVariable UUID id){return accountingQuery.journal(id);}
 
  @GetMapping("/accounting/ledger/{code}")
  @PreAuthorize("hasAuthority('ACCOUNTING_VIEW')")
