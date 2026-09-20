@@ -4,7 +4,6 @@ import com.smartphonestore.auth.AuthenticatedUser;
 import com.smartphonestore.catalog.CatalogDtos.*;
 import com.smartphonestore.catalog.CatalogService;
 import com.smartphonestore.common.ApiException;
-import com.smartphonestore.user.UserRepository;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import static com.smartphonestore.inventory.InventoryDtos.*;
@@ -31,10 +31,9 @@ class CatalogInventoryIntegrationTest {
     }
     @Autowired CatalogService catalog;
     @Autowired InventoryService inventory;
-    @Autowired UserRepository users;
     @Autowired JdbcTemplate db;
     AuthenticatedUser actor;
-    @BeforeEach void actor(){var u=users.findByUsername("integration-owner").orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of("PRODUCT_VIEW_COST","INVENTORY_OPENING"));}
+    @BeforeEach void actor(){UUID preferredId=UUID.nameUUIDFromBytes("integration-owner".getBytes(StandardCharsets.UTF_8));db.update("INSERT INTO app_users(id,username,display_name,password_hash,active) VALUES (?,?,?,?,true) ON CONFLICT (username) DO NOTHING",preferredId,"integration-owner","Integration Owner","test-only");UUID userId=db.queryForObject("SELECT id FROM app_users WHERE username='integration-owner'",UUID.class);actor=new AuthenticatedUser(userId,"integration-owner","Integration Owner",Set.of("PRODUCT_VIEW_COST","INVENTORY_OPENING"));}
     record Fixture(Variant v,UUID w){}
     Fixture fixture(Tracking tracking){
         String tag=UUID.randomUUID().toString();
