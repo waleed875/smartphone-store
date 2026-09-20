@@ -132,7 +132,7 @@ jobs:
           if ($manifest.version -ne $env:RELEASE_VERSION) { throw 'Release manifest version mismatch.' }
           if ([bool]$manifest.signed -ne $signed) { throw 'Release manifest signing state mismatch.' }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: smartphone-store-windows-release-${{ steps.version.outputs.version }}
           path: |
