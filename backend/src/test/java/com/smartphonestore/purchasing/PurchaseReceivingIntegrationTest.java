@@ -4,7 +4,6 @@ import com.smartphonestore.auth.AuthenticatedUser;
 import com.smartphonestore.catalog.CatalogDtos.*;
 import com.smartphonestore.catalog.CatalogService;
 import com.smartphonestore.common.ApiException;
-import com.smartphonestore.user.UserRepository;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.*;
 import static com.smartphonestore.purchasing.PurchaseReceiptDtos.*;
@@ -24,8 +24,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL",matches=".+")
 class PurchaseReceivingIntegrationTest {
  @DynamicPropertySource static void database(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TEST_DB_URL"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("TEST_DB_USERNAME","postgres"));r.add("spring.datasource.password",()->System.getenv().getOrDefault("TEST_DB_PASSWORD","postgres"));r.add("app.bootstrap.admin-username",()->"integration-owner");r.add("app.bootstrap.admin-password",()->"test-only-"+UUID.randomUUID());}
- @Autowired SupplierService suppliers;@Autowired PurchaseDraftService drafts;@Autowired PurchaseReceiptService receipts;@Autowired CatalogService catalog;@Autowired JdbcTemplate db;@Autowired UserRepository users;AuthenticatedUser actor;
- @BeforeEach void actor(){var u=users.findByUsername("integration-owner").orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of("PURCHASE_CREATE","PURCHASE_APPROVE","PRODUCT_VIEW_COST"));}
+ @Autowired SupplierService suppliers;@Autowired PurchaseDraftService drafts;@Autowired PurchaseReceiptService receipts;@Autowired CatalogService catalog;@Autowired JdbcTemplate db;AuthenticatedUser actor;
+ @BeforeEach void actor(){UUID preferredId=UUID.nameUUIDFromBytes("integration-owner".getBytes(StandardCharsets.UTF_8));db.update("INSERT INTO app_users(id,username,display_name,password_hash,active) VALUES (?,?,?,?,true) ON CONFLICT (username) DO NOTHING",preferredId,"integration-owner","Integration Owner","test-only");UUID userId=db.queryForObject("SELECT id FROM app_users WHERE username='integration-owner'",UUID.class);actor=new AuthenticatedUser(userId,"integration-owner","Integration Owner",Set.of("PURCHASE_CREATE","PURCHASE_APPROVE","PRODUCT_VIEW_COST"));}
  record F(Supplier supplier,Variant variant,UUID warehouse){}
  F fixture(Tracking tracking){String tag=UUID.randomUUID().toString();var s=suppliers.create(UUID.randomUUID(),new SupplierInput("Supplier "+tag,"","+41791234567","","",""),actor);var w=catalog.createName("warehouses",new NameRequest("Warehouse "+tag),actor);var p=catalog.createProduct(new ProductRequest("Product "+tag,null,null,tracking),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",tag,new BigDecimal("100"),BigDecimal.ZERO,1),actor);return new F(s,v,w.id());}
  Draft draft(F f,int qty,BigDecimal discount){return drafts.create(UUID.randomUUID(),new DraftInput(f.supplier.id(),"",f.warehouse,LocalDate.of(2026,9,15),"USD",discount,"Receipt test",List.of(new DraftLineInput(f.variant.id(),qty,new BigDecimal("12.50")))),actor);}
