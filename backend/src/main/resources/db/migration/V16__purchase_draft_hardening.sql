@@ -1,4 +1,4 @@
--- Harden purchase drafts before inventory-adjustment V16.
+-- Harden purchase drafts after inventory-adjustment V15.
 -- An invoice number remains reserved for a supplier while the purchase is DRAFT or RECEIVED.
 DO $$
 BEGIN
@@ -9,7 +9,7 @@ BEGIN
    GROUP BY supplier_id, lower(btrim(supplier_invoice))
    HAVING count(*) > 1
  ) THEN
-   RAISE EXCEPTION 'Duplicate active/received supplier invoice numbers exist; reconcile them before applying V15'
+   RAISE EXCEPTION 'Duplicate active/received supplier invoice numbers exist; reconcile them before applying V16'
      USING ERRCODE='23505';
  END IF;
 END $$;

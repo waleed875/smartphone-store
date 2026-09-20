@@ -1,98 +1,86 @@
-# تشغيل Smartphone Store على Windows
+# تشغيل Smartphone Store 1.2.1 على Windows
 
-هذه المرحلة تجهز تشغيل الـbackend محليًا على جهاز المتجر. لا تعتبر `Setup.exe` مكتملًا، ولا تختبر الوصول البعيد أو أجهزة الباركود فعليًا.
+الإصدار مخصص لتشغيل المتجر محليًا على Windows: Electron -> Spring Boot Windows Service -> PostgreSQL محلي.
 
 ## المتطلبات
 
-- Windows 10/11 حديث.
-- Java 21 على `PATH`.
-- PostgreSQL محلي مع أدوات `psql`, `pg_dump`, `pg_restore`.
-- قاعدة `smartphone_store` ومستخدم قاعدة بيانات مخصص.
-- ملف JAR مبني من CI أو `mvn verify/package`.
-- نسخة WinSW موثوقة ومراجعة لتشغيل Java كخدمة Windows. لا يوجد WinSW binary داخل المستودع.
+- Windows 10/11 x64.
+- Java 21 على PATH.
+- PostgreSQL 18 محليًا، مع psql وpg_dump وpg_restore.
+- حزمة SmartphoneStore-1.2.1-Windows-x64.zip كاملة.
 
-## حدود الشبكة
+Spring Boot وPostgreSQL يجب أن يبقيا على loopback. لا تفتح المنفذين 8080 أو 5432 للإنترنت.
 
-- production profile يثبت Spring Boot على `127.0.0.1`.
-- PostgreSQL يجب أن يبقى على loopback/local only.
-- لا تفتح منفذ PostgreSQL في Windows Firewall أو الراوتر.
-- الوصول من الهاتف عبر Tailscale/HTTPS لم يجهز بعد في هذه المرحلة؛ لا تغيّر `server.address` إلى `0.0.0.0` كحل بديل.
+## تثبيت جهاز جديد
 
-## 1. التهيئة الأولى
-
-افتح PowerShell كمسؤول وشغّل:
+افتح PowerShell كمسؤول من جذر الحزمة:
 
 ```powershell
-.\scripts\windows\Initialize-Production.ps1 -JarPath .\backend\target\smartphone-store-backend-0.2.0-SNAPSHOT.jar
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\Prepare-ClientDatabase.ps1
+.\scripts\Install-Release.ps1
 ```
 
-السكريبت:
+Prepare-ClientDatabase ينشئ/يضبط مستخدم `smartphone_store` وقاعدة `smartphone_store` على PostgreSQL المحلي.
 
-- ينسخ الـJAR إلى `C:\ProgramData\SmartphoneStore\app.jar`.
-- ينشئ مجلدات logs/backups/secrets/scripts.
-- يطلب كلمة مرور PostgreSQL دون طباعتها.
-- يكتب سر قاعدة البيانات فقط إلى `secrets\DB_PASSWORD` ويقيد ACL إلى SYSTEM وAdministrators.
-- يطلب كلمة مرور OWNER للتهيئة الأولى ويستخدمها في ذاكرة العملية المؤقتة فقط؛ لا يكتبها إلى القرص.
-- يشغل التطبيق مؤقتًا ويتحقق من `/actuator/health` ثم يوقفه.
+Install-Release يقوم بـ:
+- تهيئة app.jar وتشغيل Flyway.
+- حفظ DB_PASSWORD في `C:\ProgramData\SmartphoneStore\secrets` مع ACL مقيد.
+- تثبيت `SmartphoneStoreBackend` كخدمة Windows Automatic.
+- تثبيت مهمة `SmartphoneStore-DailyBackup`.
+- إنشاء أول Backup والتحقق منه.
+- تشغيل فحص Production readiness.
+- تشغيل مثبت Electron.
 
-لا يحتوي `application.yml` على كلمة مرور قاعدة بيانات افتراضية بعد الآن. production profile يتطلب `DB_PASSWORD` فعليًا.
-
-## 2. خدمة Windows
-
-نزّل WinSW من مصدره الرسمي وراجع checksum/release بنفسك، ثم:
+## فحص بعد التثبيت
 
 ```powershell
-.\scripts\windows\Install-Service.ps1 -WinSwPath C:\Path\To\WinSW-x64.exe
+C:\ProgramData\SmartphoneStore\scripts\Test-FieldValidation.ps1
 ```
 
-السكريبت لا يضع كلمة المرور في XML. الخدمة تقرأ `DB_PASSWORD` من Spring Boot `configtree:` داخل المجلد المحمي.
-
-## 3. فحص الجاهزية
+قبل إعادة التشغيل:
 
 ```powershell
-C:\ProgramData\SmartphoneStore\scripts\Test-ProductionReadiness.ps1
+C:\ProgramData\SmartphoneStore\scripts\Test-FieldValidation.ps1 -PrepareRestart
 ```
 
-يفحص Java 21، ملفات التطبيق والسر، أدوات PostgreSQL، الاتصال بقاعدة البيانات، وحالة الخدمة/health إن كانت الخدمة مثبتة.
+بعد إعادة تشغيل Windows:
 
-## 4. نسخة احتياطية يدوية
+```powershell
+C:\ProgramData\SmartphoneStore\scripts\Test-FieldValidation.ps1 -VerifyAfterRestart
+```
+
+## النسخ الاحتياطي
+
+نسخة يدوية:
 
 ```powershell
 C:\ProgramData\SmartphoneStore\scripts\Backup-Database.ps1
 ```
 
-النسخة بصيغة PostgreSQL custom format، ويولد بجانبها SHA-256. الحذف التلقائي الافتراضي للنسخ الأقدم من 30 يومًا.
+النسخ تحفظ في `C:\ProgramData\SmartphoneStore\backups` بصيغة PostgreSQL custom format وبجانبها SHA-256.
 
-## 5. نسخة احتياطية يومية
+## الاستعادة
 
-```powershell
-C:\ProgramData\SmartphoneStore\scripts\Install-BackupTask.ps1
-```
-
-ينشئ Scheduled Task يعمل كـSYSTEM يوميًا تقريبًا الساعة 02:00. يمكن تغيير الوقت عبر `-DailyAt`.
-
-## 6. الاستعادة
+نفذ الاستعادة على نسخة اختبارية أولًا متى كان ذلك ممكنًا:
 
 ```powershell
 C:\ProgramData\SmartphoneStore\scripts\Restore-Database.ps1 -BackupPath C:\ProgramData\SmartphoneStore\backups\smartphone-store-YYYYMMDD-HHMMSS.dump
 ```
 
-- يتحقق من SHA-256 إن وجد.
-- يطلب كتابة `RESTORE` حرفيًا.
-- ينشئ نسخة احتياطية قبل الاستعادة افتراضيًا.
-- يوقف backend service إن كانت تعمل.
-- يستخدم `pg_restore --clean --if-exists --single-transaction`.
-- لا يعيد تشغيل الخدمة عند فشل الاستعادة، حتى يمكن فحص قاعدة البيانات أولًا.
+## الترقية
 
-## ما لم يتم التحقق منه بعد
+استخدم حزمة إصدار أحدث وشغّل كمسؤول:
 
-- تنفيذ هذه السكربتات على جهاز Windows حقيقي خارج GitHub runner.
-- تثبيت WinSW فعليًا وتشغيل الخدمة عدة أيام.
-- فشل كهرباء/إعادة تشغيل أثناء الكتابة.
-- restore drill على نسخة من بيانات متجر حقيقية.
-- installer/Setup.exe موقع رقميًا.
-- Windows Firewall hardening النهائي.
-- Tailscale + HTTPS + هاتف فعلي.
-- قارئ USB وكاميرا هاتف فعليان.
+```powershell
+.\scripts\Update-Release.ps1
+```
 
-لا يعتبر الإصدار جاهزًا للنشر التشغيلي قبل هذه الاختبارات.
+الترقية تأخذ Backup قبل استبدال JAR وتحافظ على نسخة rollback من الخادم السابق.
+
+## حدود نسخة العميل
+
+- لا يوجد ربط هاتف أو كاميرا هاتف.
+- قارئ الباركود المدعوم في التشغيل هو USB keyboard-wedge/الإدخال اليدوي.
+- إذا لم يكن المثبت موقعًا رقميًا فقد يظهر SmartScreen؛ تحقق من SHA-256.
+- لا تحذف مجلد `C:\ProgramData\SmartphoneStore` عند صيانة واجهة Electron لأنه يحتوي بيانات التشغيل والنسخ الاحتياطية.
