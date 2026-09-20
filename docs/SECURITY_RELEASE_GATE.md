@@ -1,71 +1,53 @@
-# بوابة الأمن والجودة قبل الإصدار
+# بوابة الأمن والجودة لإصدار العميل
 
-هذه البوابة تمنع وصف التطبيق بأنه جاهز للإنتاج قبل اكتمال التحقق الآتي.
+## قبل بناء الحزمة
 
-## تحقق آلي يجب أن يكون أخضر
+- Frontend production build ينجح.
+- Maven verify ينجح.
+- Flyway يعمل من V1 إلى أحدث migration دون حذف البيانات.
+- production profile يعمل مع DB_PASSWORD من config-tree.
+- Electron main/preload يمران بفحص syntax.
+- جميع سكربتات PowerShell قابلة للـparse.
 
-- جميع migrations من V1 حتى أحدث إصدار على PostgreSQL 18.
-- ترقية schema قائم من V8 إلى V9 دون إعادة إنشاء قاعدة البيانات.
-- اختبارات تسجيل الدخول والحظر المؤقت بعد المحاولات الفاشلة.
-- عدم تخزين اسم المستخدم أو IP الخام في جدول الحظر؛ يخزن SHA-256 فقط.
-- Security headers على الاستجابات، ورفض API المحمي للطلبات المجهولة.
-- React/TypeScript production build.
-- Spring Boot/PostgreSQL integration tests.
-- production profile مع config-tree secret.
-- Windows PowerShell parse وdomain source checks.
+## على جهاز العميل
 
-## تحقق أجهزة/تشغيل يجب إجراؤه على جهاز المتجر
-
-- تثبيت WinSW ثم إعادة تشغيل Windows والتأكد من بدء الخدمة تلقائيا.
-- فصل الكهرباء/إعادة التشغيل والتحقق من سلامة PostgreSQL والخدمة.
-- تنفيذ backup ثم restore drill على نسخة اختبارية والتحقق من البيانات بعد الاستعادة.
-- قارئ USB فعلي: barcode وIMEI/Serial، مع تكرار سريع للمسح.
-- هاتف فعلي عبر HTTPS/Tailscale: تسجيل الدخول، الكاميرا، POS، انتهاء/تجديد الجلسة.
-- طابعة الفواتير إن كانت ضمن تجهيز المتجر.
-- اختبار مستخدم محدود الصلاحيات للتأكد من عدم ظهور التكلفة/الربح أو العمليات غير المصرح بها.
-
-## سكربت التحقق الميداني
-
-بعد تثبيت نسخة Windows على جهاز المتجر، افتح PowerShell كمسؤول من مجلد الحزمة وشغّل:
+يجب نجاح:
 
 ```powershell
-.\scripts\Test-FieldValidation.ps1 -IncludeTailscale
+C:\ProgramData\SmartphoneStore\scripts\Test-FieldValidation.ps1
 ```
 
-السكربت يتحقق من:
-- `Test-ProductionReadiness.ps1` وحالة Java/PostgreSQL والخدمة وhealth.
-- أن خدمة `SmartphoneStoreBackend` تعمل وأن StartMode هو Automatic.
-- وجود Scheduled Task للنسخ الاحتياطي اليومي وعدم تعطيله.
-- وجود نسخة PostgreSQL حديثة والتحقق من SHA-256 الخاص بها.
-- Tailscale HTTPS وبقاء Spring/PostgreSQL على loopback فقط عند استخدام `-IncludeTailscale`.
-- إنشاء تقريري JSON وMarkdown داخل `ProgramData\SmartphoneStore\validation` لتوثيق النتيجة.
+ويشمل ذلك:
+- Java 21.
+- اتصال PostgreSQL المحلي.
+- بقاء PostgreSQL على loopback.
+- خدمة SmartphoneStoreBackend تعمل وAutomatic.
+- health = UP على 127.0.0.1.
+- مهمة النسخ الاحتياطي اليومية موجودة.
+- أحدث Backup حديث وله SHA-256 صحيح.
 
-### إثبات العودة بعد إعادة تشغيل Windows
+## تحقق يدوي قبل التسليم
 
-قبل إعادة التشغيل:
+- تسجيل الدخول والتنقل داخل Electron.
+- إنشاء/تعديل منتج.
+- قارئ USB للباركود وIMEI/Serial إن كان موجودًا.
+- بيع تجريبي ومرتجع عند الحاجة.
+- مسودة شراء ثم استلام شراء.
+- طابعة الإيصال عند وجودها.
+- مستخدم محدود الصلاحيات لا يرى/ينفذ ما ليس مسموحًا له.
+- إعادة تشغيل Windows والتأكد من عودة الخدمة تلقائيًا.
 
-```powershell
-.\scripts\Test-FieldValidation.ps1 -IncludeTailscale -PrepareRestart
-```
+## الشبكة
 
-بعد إعادة تشغيل Windows افتح PowerShell كمسؤول وشغّل:
+- Spring Boot: 127.0.0.1 فقط.
+- PostgreSQL: محلي فقط.
+- لا تفتح 5432 أو 8080 في Firewall/Router.
+- نسخة العميل الحالية لا تستخدم ربط الهاتف أو Tailscale.
 
-```powershell
-.\scripts\Test-FieldValidation.ps1 -IncludeTailscale -VerifyAfterRestart
-```
+## النسخ الاحتياطي والاستعادة
 
-يفشل الفحص إذا لم يحدث reboot بعد baseline، أو إذا لم تعد خدمة الـBackend إلى Running، أو لم يعد health إلى `UP`.
+قبل أي ترقية أو صيانة مهمة خذ Backup. يفضل تنفيذ Restore drill على نسخة اختبارية قبل الاعتماد النهائي على بيانات حقيقية كبيرة.
 
-## أدلة يدوية تبقى مطلوبة
+## التوقيع
 
-حتى بعد نجاح السكربت يجب توثيق هذه الاختبارات يدويًا:
-- تشغيل Electron وتسجيل الدخول والتنقل على كمبيوتر المتجر الحقيقي.
-- قارئ USB فعلي للباركود وIMEI/Serial مع تكرار سريع للمسح.
-- كاميرا هاتف حقيقية وPOS وتجديد/انتهاء الجلسة عبر Tailscale HTTPS.
-- طابعة 80mm عند استخدامها في المتجر.
-- مستخدم محدود الصلاحيات للتأكد من حجب التكلفة/الربح والعمليات غير المسموح بها.
-- Restore drill على نسخة منفصلة من بيانات متجر حقيقية، وليس على قاعدة الإنتاج مباشرة.
-
-## بوابة الإصدار
-
-لا يطلق وصف `production-release verified` ولا ينشر Release نهائي للتوزيع حتى تكون الاختبارات الآلية خضراء، ويمر `Test-FieldValidation.ps1` على جهاز المتجر، وتوثق نتائج Windows والهاتف والنسخ الاحتياطي والطباعة/قارئ الباركود الفعلية.
+إذا لم تتوفر شهادة Authenticode موثوقة، يبقى المثبت unsigned وقد يظهر SmartScreen. تحقق من SHA-256 للحزمة والمثبت قبل الاستخدام.
