@@ -1,4 +1,4 @@
-# Smartphone Store 1.2
+# Smartphone Store 1.2.1
 
 نظام محلي عربي RTL لإدارة متجر الهواتف الذكية وملحقاتها، مبني على Spring Boot + PostgreSQL + React + Electron.
 
@@ -45,7 +45,6 @@ START-PROJECT.cmd stop
 - الضمان والصيانة المرتبطان بالفاتورة وIMEI/Serial، مع سجل حالات append-only.
 - المستخدمون والأدوار والصلاحيات، Audit، حماية تسجيل الدخول وSecurity Headers.
 - نسخ احتياطي/استعادة وإعداد Windows Service.
-- وصول هاتف آمن عبر Tailscale Serve HTTPS مع بقاء Spring وPostgreSQL على localhost.
 
 ## البناء والتحقق
 
@@ -61,19 +60,29 @@ mvn verify
 
 GitHub Actions يبني الواجهة والخادم، يشغل اختبارات PostgreSQL، يتحقق من production profile وPowerShell، ويبني NSIS x64 لواجهة Electron على Windows.
 
-## إصدار Windows 1.2.0
+## إصدار Windows 1.2.1
 
 Workflow `Build Windows release` ينتج:
 
-- `SmartphoneStore-1.2.0-Windows-x64.zip`: حزمة الخادم والسكربتات وWinSW والمثبت والتوثيق.
-- `SmartphoneStore-Desktop-1.2.0-Setup.exe`: مثبت واجهة Electron x64.
+- `SmartphoneStore-1.2.1-Windows-x64.zip`: حزمة الخادم والسكربتات وWinSW والمثبت والتوثيق.
+- `SmartphoneStore-Desktop-1.2.1-Setup.exe`: مثبت واجهة Electron x64.
 - `SHA256SUMS-release.txt`: بصمات الملفات.
 
-على جهاز جديد، فك الحزمة ثم افتح PowerShell كمسؤول:
+لبناء نسخة العميل محليًا عندما لا تتوفر GitHub Actions:
 
 ```powershell
+.\scripts\windows\Build-ClientRelease.ps1
+```
+
+على جهاز العميل الجديد، فك ZIP ثم افتح PowerShell كمسؤول. جهّز قاعدة PostgreSQL أولًا ثم ثبّت النظام:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\Prepare-ClientDatabase.ps1
 .\scripts\Install-Release.ps1
 ```
+
+اتبع `docs/CLIENT_INSTALL_TODAY.md` خطوة بخطوة.
 
 للترقية من تثبيت قائم:
 
@@ -85,6 +94,6 @@ Workflow `Build Windows release` ينتج:
 
 ## ملاحظات الإنتاج
 
-قاعدة PostgreSQL لا تُفتح للإنترنت. الوصول من الهاتف يتم عبر Tailscale Serve وليس Funnel. المثبت الحالي غير موقّع Authenticode، لذلك قد يعرض Windows SmartScreen تحذيرًا؛ التوقيع الرقمي واختبار تثبيت فعلي على جهاز Windows نظيف ما زالا بوابتي الإصدار العام النهائي.
+قاعدة PostgreSQL وخادم Spring يبقيان على localhost فقط ولا يُفتحان للإنترنت. هذه النسخة لا تعتمد على ربط الهاتف. المثبت الحالي قد يكون غير موقّع Authenticode، لذلك قد يعرض Windows SmartScreen تحذيرًا؛ تحقق من SHA-256 قبل التثبيت.
 
 لا ترسل كلمات مرور قاعدة البيانات أو Tokens إلى المستودع أو المحادثات.
