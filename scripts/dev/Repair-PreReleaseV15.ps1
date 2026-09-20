@@ -77,7 +77,7 @@ WHERE version='15'
 COMMIT;
 '@
 
-$result = & docker compose -f $ComposeFile exec -T postgres psql -U $DbUser -d $DbName -v ON_ERROR_STOP=1 2>&1 <<< $sql
+$result = $sql | & docker compose -f $ComposeFile exec -T postgres psql -U $DbUser -d $DbName -v ON_ERROR_STOP=1 2>&1
 if ($LASTEXITCODE -ne 0) { throw "V15 compatibility repair failed: $($result -join [Environment]::NewLine)" }
 
 Write-Host 'Old pre-release V15 inventory-adjustment migration was safely removed from the development database.'
