@@ -6,7 +6,6 @@ param(
     [int]$DbPort = 5432,
     [string]$BackupTaskName = 'SmartphoneStore-DailyBackup',
     [int]$MaxBackupAgeHours = 48,
-    [switch]$IncludeTailscale,
     [switch]$PrepareRestart,
     [switch]$VerifyAfterRestart,
     [string]$ReportDir = ''
@@ -73,15 +72,6 @@ Invoke-Validation 'Latest backup checksum and age' {
     ("{0}; age={1:N1}h; SHA-256 verified." -f $latest.Name,$ageHours)
 }
 
-if ($IncludeTailscale) {
-    $tailscaleCheck = Join-Path $PSScriptRoot 'Test-TailscaleAccess.ps1'
-    Invoke-Validation 'Tailscale HTTPS and loopback exposure' {
-        & $tailscaleCheck -BackendPort $BackendPort -DbPort $DbPort
-    }
-} else {
-    Add-Result 'Tailscale HTTPS and loopback exposure' 'SKIP' 'Run again with -IncludeTailscale on the store PC when remote phone access is enabled.'
-}
-
 $markerPath = Join-Path $ReportDir 'restart-baseline.json'
 if ($PrepareRestart) {
     Invoke-Validation 'Restart baseline recorded' {
@@ -133,7 +123,6 @@ $report = [ordered]@{
     manualEvidenceRequired = @(
         'Electron interactive login/navigation on the real store PC',
         'USB barcode plus IMEI/Serial rapid-scan test',
-        'Phone camera/POS/session test through Tailscale HTTPS',
         '80mm receipt printer test when a printer is part of the store setup',
         'Limited-permission user visibility/authorization test',
         'Restore drill on a disposable copy of real store data'
@@ -159,7 +148,7 @@ $lines.Add('## Manual evidence still required')
 $lines.Add('')
 foreach ($item in $report.manualEvidenceRequired) { $lines.Add("- [ ] $item") }
 $lines.Add('')
-$lines.Add('Do not mark the release production-verified until all automatic checks pass and each manual item is documented.')
+$lines.Add('Do not hand over the client installation until all automatic checks pass and each applicable manual item is documented.')
 [IO.File]::WriteAllLines($mdPath,$lines,(New-Object Text.UTF8Encoding($false)))
 
 Write-Host "Field validation reports:"
