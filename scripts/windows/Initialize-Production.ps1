@@ -15,7 +15,7 @@ Assert-LocalDatabaseHost $DbHost
 $resolvedJar = (Resolve-Path $JarPath).Path
 $java = (Get-Command java -ErrorAction Stop).Source
 $javaVersion = (& $java --version | Select-Object -First 1) -join ''
-if ($javaVersion -notmatch '"21(\.|\")') { throw "Java 21 is required. Found: $javaVersion" }
+if ($javaVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') { throw "Java 21 is required. Found: $javaVersion" }
 
 $secretsDir = Join-Path $InstallDir 'secrets'
 $logsDir = Join-Path $InstallDir 'logs'
