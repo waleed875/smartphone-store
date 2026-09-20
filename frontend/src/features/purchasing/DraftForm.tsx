@@ -1,9 +1,10 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api } from '../../api/client'
 import { BarcodeScanner } from '../../components/BarcodeScanner'
 import { CurrencySelect } from '../../components/CurrencySelect'
 import { ErrorBox, Field, Modal, useDebounce, useResource } from '../../components/ui'
 import type { Masters, Page, Variant } from '../catalog/types'
+import type { StoreSettings } from '../settings/types'
 import { p } from './ar'
 import { digits, format4, money4, quantity, totals } from './money'
 import { Notice, purchasingError, useSave } from './shared'
@@ -23,6 +24,8 @@ export function DraftForm({initial,onClose,onDone}:{initial?:Draft;onClose:()=>v
   const suppliers=useResource<Page<Supplier>>(`/suppliers?active=true&q=${encodeURIComponent(supplierTerm)}&size=25`)
   const products=useResource<Page<Variant>>(`/catalog/variants?q=${encodeURIComponent(productTerm)}&size=25`)
   const masters=useResource<Masters>('/catalog/masters')
+  const settings=useResource<StoreSettings>('/settings')
+  useEffect(()=>{if(!h&&settings.data)setCurrency(settings.data.currency)},[h,settings.data])
   const preview=useMemo(()=>{try{return totals(lines,discount)}catch{return null}},[lines,discount])
   function changed(){setDirty(true)}
   function add(v:Variant){
@@ -42,7 +45,7 @@ export function DraftForm({initial,onClose,onDone}:{initial?:Draft;onClose:()=>v
       void state.save<Draft>(h?`/purchase-drafts/${h.id}`:'/purchase-drafts',h?'PUT':'POST',h?{data,version:h.version}:data,onDone)
     } catch{state.setError(p.fieldsError)}
   }
-  return <><Modal title={h?p.editDraft:p.addDraft} onClose={close} busy={state.busy}><form className="purchase-form" onSubmit={submit}><Notice/><ErrorBox text={state.error||suppliers.error||products.error||masters.error}/>
+  return <><Modal title={h?p.editDraft:p.addDraft} onClose={close} busy={state.busy}><form className="purchase-form" onSubmit={submit}><Notice/><ErrorBox text={state.error||suppliers.error||products.error||masters.error||settings.error}/>
     <fieldset disabled={locked}><div className="purchase-grid">
       <Field label={p.findSupplier}><input autoFocus maxLength={160} value={supplierQ} onChange={e=>setSupplierQ(e.target.value)}/></Field>
       <Field label={p.supplier}><select required value={supplierId} onChange={e=>{changed();setSupplier(e.target.value);setSupplierName(e.target.selectedOptions[0].text)}}><option value="">{p.choose}</option>
@@ -51,7 +54,7 @@ export function DraftForm({initial,onClose,onDone}:{initial?:Draft;onClose:()=>v
       <Field label={p.warehouse}><select required value={warehouseId} onChange={e=>{changed();setWarehouse(e.target.value)}}><option value="">{p.choose}</option>{masters.data?.warehouses.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
       <Field label={p.invoice} hint={p.optional}><input maxLength={80} value={invoice} onChange={e=>{changed();setInvoice(e.target.value)}}/></Field>
       <Field label={p.date}><input type="date" required min="1900-01-01" max="2200-12-31" value={documentDate} onChange={e=>{changed();setDate(e.target.value)}}/></Field>
-      <Field label={p.currency} hint={p.currencyHint}><CurrencySelect required value={currency} onChange={value=>{changed();setCurrency(value)}}/></Field>
+      <Field label={p.currency} hint="تستخدم المشتريات عملة المتجر الأساسية لحماية القيود المحاسبية."><CurrencySelect required disabled value={currency} onChange={setCurrency}/></Field>
     </div>{suppliers.data&&suppliers.data.total>25&&<small>{p.limited}</small>}
     <h3>{p.lines}</h3><div className="purchase-toolbar"><input aria-label={p.findProduct} placeholder={p.findProduct} maxLength={160} value={productQ} onChange={e=>setProductQ(e.target.value)}/><button type="button" onClick={()=>setScan(true)} disabled={scanningLookup}>{p.scan}</button></div>
     <div className="purchase-results" aria-label={p.lines}>{products.data?.items.filter(v=>v.active).map(v=><button type="button" key={v.id} disabled={lines.some(l=>l.variantId===v.id)||lines.length>=100} onClick={()=>add(v)}><span>{v.productName} / {v.name}<small><bdi>{v.sku}</bdi></small></span><span>+ {p.add}</span></button>)}</div>

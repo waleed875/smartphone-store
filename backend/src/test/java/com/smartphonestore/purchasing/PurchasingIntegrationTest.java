@@ -130,6 +130,25 @@ class PurchasingIntegrationTest {
         drafts.cancel(d.header().id(),new CancelInput(0,"Wrong draft"),actor);
         assertNotEquals(d.header().id(),drafts.create(UUID.randomUUID(),request(f,"INV-99",3),actor).header().id());
     }
+    @Test void receivedFilterIsAccepted() {
+        var f=fixture(Tracking.QUANTITY);var d=drafts.create(UUID.randomUUID(),request(f,"",2),actor);
+        db.update("UPDATE purchase_drafts SET status='RECEIVED',version=version+1 WHERE id=?",d.header().id());
+        var page=drafts.list("","RECEIVED",0,25);
+        assertTrue(page.items().stream().anyMatch(x->x.id().equals(d.header().id())));
+    }
+    @Test void receivedSupplierInvoiceCannotBeReused() {
+        var f=fixture(Tracking.QUANTITY);var d=drafts.create(UUID.randomUUID(),request(f,"INV-RECEIVED",2),actor);
+        db.update("UPDATE purchase_drafts SET status='RECEIVED',version=version+1 WHERE id=?",d.header().id());
+        assertEquals("DUPLICATE_SUPPLIER_INVOICE",assertThrows(ApiException.class,
+            ()->drafts.create(UUID.randomUUID(),request(f,"inv-received",3),actor)).getCode());
+    }
+    @Test void purchaseCurrencyMustMatchStoreCurrency() {
+        var f=fixture(Tracking.QUANTITY);var usd=request(f,"",2);
+        var eur=new DraftInput(usd.supplierId(),usd.supplierInvoice(),usd.warehouseId(),usd.documentDate(),"EUR",usd.discount(),usd.notes(),usd.lines());
+        assertEquals("PURCHASE_CURRENCY_MUST_MATCH_STORE",assertThrows(ApiException.class,
+            ()->drafts.create(UUID.randomUUID(),eur,actor)).getCode());
+    }
+
     @Test void concurrentRetryCreatesOnlyOneDraft() throws Exception {
         var f=fixture(Tracking.QUANTITY);var r=request(f,"",2);UUID key=UUID.randomUUID();
         try(var pool=Executors.newFixedThreadPool(2)) {
