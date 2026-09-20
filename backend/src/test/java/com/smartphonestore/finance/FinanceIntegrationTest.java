@@ -2,7 +2,6 @@ package com.smartphonestore.finance;
 
 import com.smartphonestore.auth.AuthenticatedUser;
 import com.smartphonestore.common.ApiException;
-import com.smartphonestore.user.UserRepository;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +11,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import static com.smartphonestore.finance.FinanceDtos.*;
@@ -22,9 +22,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL",matches=".+")
 class FinanceIntegrationTest {
  @DynamicPropertySource static void db(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TEST_DB_URL"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("TEST_DB_USERNAME","postgres"));r.add("spring.datasource.password",()->System.getenv().getOrDefault("TEST_DB_PASSWORD","postgres"));}
- @Autowired FinanceService finance; @Autowired AccountingQueryService accountingQuery; @Autowired AccountingManagementService accountingManagement; @Autowired UserRepository users; @Autowired JdbcTemplate jdbc;
+ @Autowired FinanceService finance; @Autowired AccountingQueryService accountingQuery; @Autowired AccountingManagementService accountingManagement; @Autowired JdbcTemplate jdbc;
  AuthenticatedUser actor; UUID cash,category;
- @BeforeEach void setup(){var u=users.findAll().stream().findFirst().orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of());cash=jdbc.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);category=jdbc.queryForObject("SELECT id FROM expense_categories WHERE code='GENERAL'",UUID.class);}
+ @BeforeEach void setup(){UUID preferredId=UUID.nameUUIDFromBytes("finance-test-actor".getBytes(StandardCharsets.UTF_8));jdbc.update("INSERT INTO app_users(id,username,display_name,password_hash,active) VALUES (?,?,?,?,true) ON CONFLICT (username) DO NOTHING",preferredId,"finance-test-actor","Finance Test Actor","test-only");UUID userId=jdbc.queryForObject("SELECT id FROM app_users WHERE username='finance-test-actor'",UUID.class);actor=new AuthenticatedUser(userId,"finance-test-actor","Finance Test Actor",Set.of());cash=jdbc.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);category=jdbc.queryForObject("SELECT id FROM expense_categories WHERE code='GENERAL'",UUID.class);}
  String currency(){String letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ";for(int tries=0;tries<100;tries++){String c=""+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26));if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM cash_sessions WHERE currency=? AND status='OPEN')",Boolean.class,c)))return c;}throw new IllegalStateException();}
  LocalDate unusedDate(){for(int i=0;i<100;i++){LocalDate d=LocalDate.of(2100+ThreadLocalRandom.current().nextInt(500),1,1).plusDays(ThreadLocalRandom.current().nextInt(300));if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM fiscal_periods WHERE ? BETWEEN start_date AND end_date)",Boolean.class,d)))return d;}throw new IllegalStateException();}
 
