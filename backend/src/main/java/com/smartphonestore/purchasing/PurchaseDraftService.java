@@ -52,7 +52,7 @@ public class PurchaseDraftService {
     }
     public Page<DraftHeader> list(String q,String status,int page,int size) {
         page(q,page,size);
-        if (!Set.of("","DRAFT","CANCELLED").contains(status)) throw invalid("INVALID_DRAFT_STATUS");
+        if (!Set.of("","DRAFT","RECEIVED","CANCELLED").contains(status)) throw invalid("INVALID_DRAFT_STATUS");
         String term=InventoryRules.normalizeDigits(q.strip());
         String where=" WHERE position(lower(?) in lower(d.document_number||' '||s.name||' '||d.supplier_invoice))>0";
         if (!status.isEmpty()) where+=" AND d.status='"+status+"'"; // validated fixed enum above
@@ -63,10 +63,13 @@ public class PurchaseDraftService {
     private DraftInput clean(DraftInput r) {
         validate(validator,r);
         if (r.documentDate().getYear()<1900 || r.documentDate().getYear()>2200) throw invalid("INVALID_PURCHASE_DATE");
-        try { Currency.getInstance(r.currency()); } catch (IllegalArgumentException e) { throw invalid("INVALID_CURRENCY"); }
+        String currency=r.currency().trim().toUpperCase(Locale.ROOT);
+        try { Currency.getInstance(currency); } catch (IllegalArgumentException e) { throw invalid("INVALID_CURRENCY"); }
+        String storeCurrency=db.queryForObject("SELECT currency FROM store_settings WHERE id=1",String.class);
+        if (!currency.equals(storeCurrency)) throw conflict("PURCHASE_CURRENCY_MUST_MATCH_STORE");
         Set<UUID> seen=new HashSet<>();
         for (var line:r.lines()) if (!seen.add(line.variantId())) throw invalid("DUPLICATE_PURCHASE_VARIANT");
-        return new DraftInput(r.supplierId(),text(r.supplierInvoice()),r.warehouseId(),r.documentDate(),r.currency(),
+        return new DraftInput(r.supplierId(),text(r.supplierInvoice()),r.warehouseId(),r.documentDate(),currency,
             PurchaseMath.money(r.discount(),true),text(r.notes()),r.lines().stream()
                 .map(l->new DraftLineInput(l.variantId(),l.quantity(),PurchaseMath.money(l.unitCost(),false))).toList());
     }
@@ -84,7 +87,7 @@ public class PurchaseDraftService {
         if (!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id=?)",Boolean.class,r.warehouseId()))) throw missing();
         if (!r.supplierInvoice().isEmpty() && Boolean.TRUE.equals(db.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM purchase_drafts WHERE supplier_id=?
-              AND lower(btrim(supplier_invoice))=lower(?) AND status='DRAFT' AND id<>?)
+              AND lower(btrim(supplier_invoice))=lower(?) AND status<>'CANCELLED' AND id<>?)
             """,Boolean.class,r.supplierId(),r.supplierInvoice(),ownId))) throw conflict("DUPLICATE_SUPPLIER_INVOICE");
         Map<UUID,Item> items=new HashMap<>();
         for (UUID id:r.lines().stream().map(DraftLineInput::variantId).sorted().toList()) {
