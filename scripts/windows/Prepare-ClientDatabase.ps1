@@ -9,6 +9,9 @@ param(
 Assert-Administrator
 Assert-LocalDatabaseHost $DbHost
 
+if ($DbName -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw 'DbName contains unsupported characters.' }
+if ($DbUser -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw 'DbUser contains unsupported characters.' }
+
 $psql = Find-PostgresTool 'psql'
 $adminSecure = Read-Host "PostgreSQL administrator password for $AdminUser" -AsSecureString
 $appSecure = Read-Host "Password to assign to application database user $DbUser" -AsSecureString
@@ -20,18 +23,21 @@ try {
     if ([string]::IsNullOrWhiteSpace($appPassword)) { throw 'Application database password cannot be empty.' }
     if ($appPassword.Length -lt 12) { throw 'Application database password must be at least 12 characters.' }
 
+    $passwordLiteral = "'" + $appPassword.Replace("'","''") + "'"
+    $userLiteral = "'" + $DbUser.Replace("'","''") + "'"
+    $dbLiteral = "'" + $DbName.Replace("'","''") + "'"
+
+    $sql = @"
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', $userLiteral, $passwordLiteral)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $userLiteral) \gexec
+ALTER ROLE $DbUser LOGIN PASSWORD $passwordLiteral;
+SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8''', $dbLiteral, $userLiteral)
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = $dbLiteral) \gexec
+ALTER DATABASE $DbName OWNER TO $DbUser;
+"@
+
     $env:PGPASSWORD = $adminPassword
-
-    $sql = @'
-SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'app_user', :'app_password')
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_user') \gexec
-SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', :'app_user', :'app_password') \gexec
-SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8''', :'db_name', :'app_user')
-WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db_name') \gexec
-SELECT format('ALTER DATABASE %I OWNER TO %I', :'db_name', :'app_user') \gexec
-'@
-
-    $output = $sql | & $psql -h $DbHost -p $DbPort -U $AdminUser -d postgres -v ON_ERROR_STOP=1 -v "app_user=$DbUser" -v "app_password=$appPassword" -v "db_name=$DbName" 2>&1
+    $output = $sql | & $psql -h $DbHost -p $DbPort -U $AdminUser -d postgres -v ON_ERROR_STOP=1 2>&1
     if ($LASTEXITCODE -ne 0) { throw "PostgreSQL provisioning failed: $($output -join [Environment]::NewLine)" }
 
     $env:PGPASSWORD = $appPassword
