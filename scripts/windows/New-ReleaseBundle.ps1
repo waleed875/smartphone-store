@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)][string]$JarPath,
     [Parameter(Mandatory=$true)][string]$DesktopInstaller,
     [Parameter(Mandatory=$true)][string]$WinSwPath,
-    [string]$Version = '1.2.0',
+    [string]$Version = '1.2.1',
     [bool]$Signed = $false,
     [string]$OutputDir = (Join-Path (Get-Location) 'release-bundle')
 )
@@ -27,7 +27,6 @@ Copy-Item $installer (Join-Path $desktopDir (Split-Path $installer -Leaf))
 Copy-Item $winsw (Join-Path $toolsDir 'WinSW-x64.exe')
 Get-ChildItem (Join-Path $root 'scripts\windows') -Filter '*.ps1' -File | Copy-Item -Destination $scriptsDir
 Copy-Item (Join-Path $root 'docs\WINDOWS_PRODUCTION.md') $docsDir
-Copy-Item (Join-Path $root 'docs\TAILSCALE_REMOTE_ACCESS.md') $docsDir
 Copy-Item (Join-Path $root 'docs\SECURITY_RELEASE_GATE.md') $docsDir
 
 $manifest = [ordered]@{
@@ -38,7 +37,7 @@ $manifest = [ordered]@{
     backend = 'server/app.jar'
     desktopInstaller = 'desktop/' + (Split-Path $installer -Leaf)
     serviceWrapper = 'tools/WinSW-x64.exe'
-    prerequisites = @('Windows 10/11 x64','Java 21','PostgreSQL 18 local instance')
+    prerequisites = @('Windows 10/11 x64','Java 21','PostgreSQL 18 local instance with client tools')
     signed = $Signed
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $OutputDir 'release-manifest.json')
