@@ -12,7 +12,6 @@ on:
       - 'backend/pom.xml'
       - 'frontend/**'
       - 'docs/WINDOWS_PRODUCTION.md'
-      - 'docs/TAILSCALE_REMOTE_ACCESS.md'
       - 'docs/SECURITY_RELEASE_GATE.md'
 
 permissions:
@@ -155,6 +154,6 @@ jobs:
 
           $signing
 
-          Verify SHA-256 checksums and complete the real Windows/store hardware, reboot/service, backup/restore-on-real-data-copy, and Tailscale checks described in docs before publishing the draft.
+          Verify SHA-256 checksums and complete the real Windows/store hardware, reboot/service, barcode/printer, and backup/restore checks described in docs before publishing the draft.
           "@
           gh release create '${{ github.ref_name }}' (Join-Path '.' $env:RELEASE_ZIP) (Join-Path 'desktop/dist' $env:DESKTOP_INSTALLER) './SHA256SUMS-release.txt' --verify-tag --draft --title "Smartphone Store $env:RELEASE_VERSION" --notes $notes
