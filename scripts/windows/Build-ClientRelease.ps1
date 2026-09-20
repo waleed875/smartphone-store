@@ -33,8 +33,8 @@ Write-Host "Node.js $nodeVersion detected."
 Write-Host '1/5 Building frontend...'
 Push-Location $frontend
 try {
-    $trackedFrontendLock = (& git -C $root ls-files --error-unmatch 'frontend/package-lock.json' 2>$null)
-    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace(($trackedFrontendLock -join ''))) {
+    $trackedFrontendLock = (& git -C $root ls-files -- 'frontend/package-lock.json')
+    if (-not [string]::IsNullOrWhiteSpace(($trackedFrontendLock -join ''))) {
         Write-Host 'Using tracked frontend package-lock.json with npm ci.'
         npm ci --no-audit --no-fund
     } else {
