@@ -33,8 +33,14 @@ Write-Host "Node.js $nodeVersion detected."
 Write-Host '1/5 Building frontend...'
 Push-Location $frontend
 try {
-    if (Test-Path 'package-lock.json') { npm ci --no-audit --no-fund }
-    else { npm install --no-audit --no-fund }
+    $trackedFrontendLock = (& git -C $root ls-files --error-unmatch 'frontend/package-lock.json' 2>$null)
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace(($trackedFrontendLock -join ''))) {
+        Write-Host 'Using tracked frontend package-lock.json with npm ci.'
+        npm ci --no-audit --no-fund
+    } else {
+        Write-Host 'No tracked frontend package-lock.json found; using npm install and ignoring any stale local lock state.'
+        npm install --no-audit --no-fund
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
     npm run build
     if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
