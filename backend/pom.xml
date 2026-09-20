@@ -13,7 +13,7 @@
 
     <groupId>com.smartphonestore</groupId>
     <artifactId>smartphone-store-backend</artifactId>
-    <version>1.2.0</version>
+    <version>1.2.1</version>
     <name>Smartphone Store Backend</name>
     <description>Local-first Arabic accounting and inventory system for smartphone stores</description>
 
