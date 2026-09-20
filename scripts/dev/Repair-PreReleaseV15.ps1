@@ -1,12 +1,20 @@
 [CmdletBinding()]
 param(
-    [string]$ComposeFile = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path 'compose.dev.yml'),
+    [string]$ComposeFile = '',
     [string]$DbName = 'smartphone_store',
     [string]$DbUser = 'smartphone_store'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+$scriptPath = $MyInvocation.MyCommand.Path
+if ([string]::IsNullOrWhiteSpace($scriptPath)) { throw 'Could not determine the repair script path.' }
+$scriptDir = Split-Path -Parent $scriptPath
+if ([string]::IsNullOrWhiteSpace($ComposeFile)) {
+    $projectRoot = (Resolve-Path (Join-Path $scriptDir '..\..')).Path
+    $ComposeFile = Join-Path $projectRoot 'compose.dev.yml'
+}
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw 'Docker was not found. Start Docker Desktop and run this script again.'
