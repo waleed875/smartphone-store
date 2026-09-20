@@ -252,7 +252,7 @@ if (-not $NoDesktop -and -not (Test-Path (Join-Path $DesktopDir 'node_modules'))
 
 if (-not (Test-Http 'http://127.0.0.1:8080/actuator/health')) {
     Write-Step 'Starting Spring Boot backend'
-    Start-DevTerminal -Name 'backend' -WorkingDirectory $BackendDir -Command 'mvn spring-boot:run' | Out-Null
+    Start-DevTerminal -Name 'backend' -WorkingDirectory $BackendDir -Command 'mvn clean spring-boot:run' | Out-Null
 }
 else {
     Write-Host 'Backend is already running on port 8080.' -ForegroundColor Yellow
