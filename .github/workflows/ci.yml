@@ -78,8 +78,8 @@ jobs:
       - name: Upload runnable backend with bundled UI
         uses: actions/upload-artifact@v4
         with:
-          name: smartphone-store-server-1.2.0
-          path: backend/target/smartphone-store-backend-1.2.0.jar
+          name: smartphone-store-server-1.2.1
+          path: backend/target/smartphone-store-backend-1.2.1.jar
           if-no-files-found: error
           retention-days: 7
       - name: Upload test reports and generated dependency lock
@@ -132,14 +132,14 @@ jobs:
       - name: Verify installer artifact
         shell: pwsh
         run: |
-          $installer = Get-ChildItem desktop/dist -Filter 'SmartphoneStore-Desktop-1.2.0-Setup.exe' -File | Select-Object -First 1
+          $installer = Get-ChildItem desktop/dist -Filter 'SmartphoneStore-Desktop-1.2.1-Setup.exe' -File | Select-Object -First 1
           if (-not $installer) { throw 'Expected NSIS installer was not produced.' }
           Write-Host "Installer produced: $($installer.FullName) / $($installer.Length) bytes"
       - name: Smoke install and uninstall NSIS package
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $installer = (Resolve-Path 'desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe').Path
+          $installer = (Resolve-Path 'desktop/dist/SmartphoneStore-Desktop-1.2.1-Setup.exe').Path
           $installDir = Join-Path $env:ProgramFiles 'Smartphone Store'
           $exe = Join-Path $installDir 'Smartphone Store.exe'
 
@@ -148,7 +148,7 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Installed executable not found at $exe" }
 
           $version = (Get-Item $exe).VersionInfo.ProductVersion
-          if ([string]::IsNullOrWhiteSpace($version) -or -not $version.StartsWith('1.2.0')) {
+          if ([string]::IsNullOrWhiteSpace($version) -or -not $version.StartsWith('1.2.1')) {
             throw "Unexpected installed executable version: $version"
           }
           if (-not (Test-Path (Join-Path $installDir 'resources\app.asar'))) {
@@ -165,8 +165,8 @@ jobs:
           Write-Host "Silent install/uninstall smoke passed. Installed ProductVersion: $version"
       - uses: actions/upload-artifact@v4
         with:
-          name: smartphone-store-desktop-installer-1.2.0
-          path: desktop/dist/SmartphoneStore-Desktop-1.2.0-Setup.exe
+          name: smartphone-store-desktop-installer-1.2.1
+          path: desktop/dist/SmartphoneStore-Desktop-1.2.1-Setup.exe
           if-no-files-found: error
           retention-days: 7
   release-bundle-smoke:
@@ -177,11 +177,11 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: smartphone-store-server-1.2.0
+          name: smartphone-store-server-1.2.1
           path: ci-artifacts/server
       - uses: actions/download-artifact@v4
         with:
-          name: smartphone-store-desktop-installer-1.2.0
+          name: smartphone-store-desktop-installer-1.2.1
           path: ci-artifacts/desktop
       - name: Download pinned WinSW
         shell: pwsh
@@ -192,16 +192,16 @@ jobs:
       - name: Assemble and validate release bundle
         shell: pwsh
         run: |
-          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './ci-artifacts/server/smartphone-store-backend-1.2.0.jar' -DesktopInstaller './ci-artifacts/desktop/SmartphoneStore-Desktop-1.2.0-Setup.exe' -WinSwPath './ci-artifacts/tools/WinSW-x64.exe' -Version '1.2.0' -OutputDir './ci-release-bundle'
+          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './ci-artifacts/server/smartphone-store-backend-1.2.1.jar' -DesktopInstaller './ci-artifacts/desktop/SmartphoneStore-Desktop-1.2.1-Setup.exe' -WinSwPath './ci-artifacts/tools/WinSW-x64.exe' -Version '1.2.1' -OutputDir './ci-release-bundle'
           $manifest = Get-Content './ci-release-bundle/release-manifest.json' -Raw | ConvertFrom-Json
-          if ($manifest.version -ne '1.2.0' -or $manifest.architecture -ne 'x64' -or $manifest.signed -ne $false) { throw 'Release manifest validation failed.' }
+          if ($manifest.version -ne '1.2.1' -or $manifest.architecture -ne 'x64' -or $manifest.signed -ne $false) { throw 'Release manifest validation failed.' }
           $hashes = Get-Content './ci-release-bundle/SHA256SUMS.txt'
           if ($hashes.Count -lt 8) { throw 'Release bundle checksum inventory is unexpectedly small.' }
-          Compress-Archive -Path './ci-release-bundle/*' -DestinationPath './SmartphoneStore-1.2.0-Windows-x64.zip'
-          if ((Get-Item './SmartphoneStore-1.2.0-Windows-x64.zip').Length -lt 1000000) { throw 'Release ZIP is unexpectedly small.' }
+          Compress-Archive -Path './ci-release-bundle/*' -DestinationPath './SmartphoneStore-1.2.1-Windows-x64.zip'
+          if ((Get-Item './SmartphoneStore-1.2.1-Windows-x64.zip').Length -lt 1000000) { throw 'Release ZIP is unexpectedly small.' }
       - uses: actions/upload-artifact@v4
         with:
-          name: smartphone-store-release-bundle-smoke-1.2.0
-          path: SmartphoneStore-1.2.0-Windows-x64.zip
+          name: smartphone-store-release-bundle-smoke-1.2.1
+          path: SmartphoneStore-1.2.1-Windows-x64.zip
           if-no-files-found: error
           retention-days: 7
