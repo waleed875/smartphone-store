@@ -27,6 +27,7 @@ Copy-Item $installer (Join-Path $desktopDir (Split-Path $installer -Leaf))
 Copy-Item $winsw (Join-Path $toolsDir 'WinSW-x64.exe')
 Get-ChildItem (Join-Path $root 'scripts\windows') -Filter '*.ps1' -File | Copy-Item -Destination $scriptsDir
 Copy-Item (Join-Path $root 'docs\WINDOWS_PRODUCTION.md') $docsDir
+Copy-Item (Join-Path $root 'docs\CLIENT_INSTALL_TODAY.md') $docsDir
 Copy-Item (Join-Path $root 'docs\SECURITY_RELEASE_GATE.md') $docsDir
 
 $manifest = [ordered]@{
