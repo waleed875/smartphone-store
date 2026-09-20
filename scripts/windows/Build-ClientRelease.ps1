@@ -65,7 +65,7 @@ $env:TEST_DB_USERNAME = 'smartphone_store'
 $env:TEST_DB_PASSWORD = 'smartphone_store'
 Push-Location $backend
 try {
-    mvn -B -ntp verify
+    mvn -B -ntp clean verify
     if ($LASTEXITCODE -ne 0) { throw 'Maven verification or PostgreSQL integration tests failed.' }
 } finally {
     Pop-Location
