@@ -43,9 +43,12 @@ $manifest = [ordered]@{
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 (Join-Path $OutputDir 'release-manifest.json')
 
+$outputRoot = (Resolve-Path $OutputDir).Path
 $hashLines = Get-ChildItem $OutputDir -Recurse -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object FullName | ForEach-Object {
     $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    $relative = [IO.Path]::GetRelativePath($OutputDir,$_.FullName).Replace('\','/')
+    $relative = $_.FullName.Substring($outputRoot.Length)
+    if ($relative.StartsWith('\')) { $relative = $relative.Substring(1) }
+    $relative = $relative.Replace('\','/')
     "$hash  $relative"
 }
 $hashLines | Set-Content -Encoding ascii (Join-Path $OutputDir 'SHA256SUMS.txt')
