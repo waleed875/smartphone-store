@@ -4,7 +4,6 @@ import com.smartphonestore.auth.AuthenticatedUser;
 import com.smartphonestore.catalog.CatalogDtos.*;
 import com.smartphonestore.catalog.CatalogService;
 import com.smartphonestore.common.ApiException;
-import com.smartphonestore.user.UserRepository;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.*;
@@ -35,11 +35,13 @@ class PurchasingIntegrationTest {
     @Autowired PurchaseDraftService drafts;
     @Autowired CatalogService catalog;
     @Autowired JdbcTemplate db;
-    @Autowired UserRepository users;
     AuthenticatedUser actor;
     @BeforeEach void actor() {
-        var user=users.findByUsername("integration-owner").orElseThrow();
-        actor=new AuthenticatedUser(user.getId(),user.getUsername(),user.getDisplayName(),Set.of("PURCHASE_CREATE","PRODUCT_VIEW_COST"));
+        UUID preferredId=UUID.nameUUIDFromBytes("integration-owner".getBytes(StandardCharsets.UTF_8));
+        db.update("INSERT INTO app_users(id,username,display_name,password_hash,active) VALUES (?,?,?,?,true) ON CONFLICT (username) DO NOTHING",
+                preferredId,"integration-owner","Integration Owner","test-only");
+        UUID userId=db.queryForObject("SELECT id FROM app_users WHERE username='integration-owner'",UUID.class);
+        actor=new AuthenticatedUser(userId,"integration-owner","Integration Owner",Set.of("PURCHASE_CREATE","PRODUCT_VIEW_COST"));
     }
     SupplierInput input(String name){return new SupplierInput(name,"","+41791234567","","","");}
     record Fixture(Supplier supplier,Variant variant,UUID warehouse){}
