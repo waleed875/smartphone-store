@@ -3,7 +3,7 @@ import type { View } from '../../layouts/AppShell'
 import type { Summary } from '../catalog/types'
 
 type Sales={currency:string;invoices:number;grossSales:string;returns:string;netSales:string;paid:string;receivables:string}
-type Profit={currency:string;netRevenue:string;netCogs:string;grossProfit:string}
+type Profit={currency:string;netRevenue:string;netCogs:string;grossProfit:string;operatingExpenses:string;profitAfterExpenses:string}
 type Inventory={warehouseId:string;warehouseName:string;quantity:number;value:string|null}
 type Party={id:string;code:string;name:string;currency:string;balance:string}
 type Expense={categoryId:string;categoryName:string;currency:string;amount:string}
@@ -68,7 +68,7 @@ function DailySnapshot({data,onView,canProfit}:{data:Snapshot;onView:(v:View)=>v
  </>
 }
 
-function ProfitCard(){const profit=useResource<Profit[]>(`/reports/profit?${dayRange()}`);const values=(profit.data??[]).map(x=>[x.currency,Number(x.grossProfit)||0] as [string,number]);return <article className="metric-card accent"><span>الربح الإجمالي اليوم</span>{profit.loading?<strong>--</strong>:<CurrencyValues values={values}/>}<small>{profit.error?'تعذر تحميل الربح':'الإيراد ناقص تكلفة البضاعة'}</small></article>}
+function ProfitCard(){const profit=useResource<Profit[]>(`/reports/profit?${dayRange()}`);const values=(profit.data??[]).map(x=>[x.currency,Number(x.profitAfterExpenses)||0] as [string,number]);return <article className="metric-card accent"><span>الربح بعد المصروفات اليوم</span>{profit.loading?<strong>--</strong>:<CurrencyValues values={values}/>}<small>{profit.error?'تعذر تحميل الربح':'الإيراد ناقص تكلفة البضاعة والمصروفات المسجلة'}</small></article>}
 
 function InventoryAttention({onView}:{onView:(v:View)=>void}){const stock=useResource<Summary>('/inventory/summary');return <section className="dashboard-section inventory-glance"><div className="dashboard-section-head"><div><p className="eyebrow">المخزون</p><h2>حالة المخزون</h2></div><button onClick={()=>onView('inventory')}>فتح المخزون</button></div><ErrorBox text={stock.error}/><div className="inventory-glance-grid"><article><span>القطع المتاحة</span><strong>{stock.loading?'--':stock.data?.availablePieces??'--'}</strong></article><article className={(stock.data?.lowStockVariants??0)>0?'warning-card':''}><span>منخفض المخزون</span><strong>{stock.loading?'--':stock.data?.lowStockVariants??'--'}</strong></article><article><span>المنتجات</span><strong>{stock.loading?'--':stock.data?.products??'--'}</strong></article>{stock.data?.inventoryValue!==undefined&&<article><span>قيمة المخزون</span><strong><Money value={stock.data.inventoryValue}/></strong></article>}</div></section>}
 
