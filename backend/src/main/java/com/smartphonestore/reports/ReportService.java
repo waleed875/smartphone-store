@@ -1,6 +1,7 @@
 package com.smartphonestore.reports;
 
 import com.smartphonestore.common.ApiException;
+import com.smartphonestore.catalog.CatalogDtos.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,8 @@ public class ReportService {
             """,(rs,n)->new SalesByCurrency(rs.getString(1),rs.getLong(2),p(rs.getBigDecimal(3)),p(rs.getBigDecimal(4)),p(rs.getBigDecimal(5)),p(rs.getBigDecimal(6)),p(rs.getBigDecimal(7))),a,b,a,b);
     }
 
+    // Period based: sales are recognised on completion, returns on return date,
+    // and operating expenses on spending date. All amounts retain their currency.
     public List<ProfitByCurrency> profit(Instant from,Instant to){
         range(from,to); Timestamp a=Timestamp.from(from),b=Timestamp.from(to);
         return db.query("""
@@ -47,13 +50,60 @@ public class ReportService {
               SELECT s.currency,coalesce(sum(i.cost_total),0) cogs FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.completed_at>=? AND s.completed_at<? GROUP BY s.currency
             ), ret AS (
               SELECT currency,coalesce(sum(total),0) returns,coalesce(sum(cost_total),0) returned_cogs FROM sale_returns WHERE returned_at>=? AND returned_at<? GROUP BY currency
-            ), c AS (SELECT currency FROM revenue UNION SELECT currency FROM sale_cost UNION SELECT currency FROM ret)
-            SELECT c.currency,
-              coalesce(revenue.sales,0)-coalesce(ret.returns,0) net_revenue,
-              coalesce(sale_cost.cogs,0)-coalesce(ret.returned_cogs,0) net_cogs,
-              (coalesce(revenue.sales,0)-coalesce(ret.returns,0))-(coalesce(sale_cost.cogs,0)-coalesce(ret.returned_cogs,0)) gross_profit
-            FROM c LEFT JOIN revenue USING(currency) LEFT JOIN sale_cost USING(currency) LEFT JOIN ret USING(currency) ORDER BY c.currency
-            """,(rs,n)->new ProfitByCurrency(rs.getString(1),p(rs.getBigDecimal(2)),p(rs.getBigDecimal(3)),p(rs.getBigDecimal(4))),a,b,a,b,a,b);
+            ), outgoings AS (
+              SELECT currency,coalesce(sum(amount),0) expenses FROM expenses WHERE spent_at>=? AND spent_at<? GROUP BY currency
+            ), c AS (
+              SELECT currency FROM revenue UNION SELECT currency FROM sale_cost UNION SELECT currency FROM ret UNION SELECT currency FROM outgoings
+            ), totals AS (
+              SELECT c.currency,
+                coalesce(revenue.sales,0)-coalesce(ret.returns,0) net_revenue,
+                coalesce(sale_cost.cogs,0)-coalesce(ret.returned_cogs,0) net_cogs,
+                coalesce(outgoings.expenses,0) operating_expenses
+              FROM c LEFT JOIN revenue USING(currency) LEFT JOIN sale_cost USING(currency)
+              LEFT JOIN ret USING(currency) LEFT JOIN outgoings USING(currency)
+            )
+            SELECT currency,net_revenue,net_cogs,net_revenue-net_cogs gross_profit,
+              operating_expenses,net_revenue-net_cogs-operating_expenses profit_after_expenses
+            FROM totals ORDER BY currency
+            """,(rs,n)->new ProfitByCurrency(rs.getString(1),p(rs.getBigDecimal(2)),p(rs.getBigDecimal(3)),
+                p(rs.getBigDecimal(4)),p(rs.getBigDecimal(5)),p(rs.getBigDecimal(6))),a,b,a,b,a,b,a,b);
+    }
+
+    // An older invoice returned during the selected period appears with negative
+    // period revenue; its original sale is not counted a second time.
+    public Page<ProfitBySale> profitSales(Instant from,Instant to,int page,int size){
+        range(from,to);
+        if(page<0||page>100000||size<1||size>100)
+            throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_PAGE","صفحة أو حجم صفحة غير صحيح.");
+        Timestamp a=Timestamp.from(from),b=Timestamp.from(to);
+        long count=db.queryForObject("""
+            SELECT count(*) FROM sales s
+            WHERE (s.completed_at>=? AND s.completed_at<?)
+              OR EXISTS (SELECT 1 FROM sale_returns r WHERE r.sale_id=s.id AND r.returned_at>=? AND r.returned_at<?)
+            """,Long.class,a,b,a,b);
+        var rows=db.query("""
+            SELECT s.id,s.document_number,s.completed_at,s.currency,
+              CASE WHEN s.completed_at>=? AND s.completed_at<? THEN s.total ELSE 0 END sale_revenue,
+              CASE WHEN s.completed_at>=? AND s.completed_at<? THEN
+                coalesce((SELECT sum(i.cost_total) FROM sale_items i WHERE i.sale_id=s.id),0)
+                ELSE 0 END sale_cogs,
+              coalesce(ret.returns,0) returned_revenue,coalesce(ret.returned_cogs,0) returned_cogs
+            FROM sales s
+            LEFT JOIN (
+              SELECT sale_id,sum(total) returns,sum(cost_total) returned_cogs
+              FROM sale_returns WHERE returned_at>=? AND returned_at<? GROUP BY sale_id
+            ) ret ON ret.sale_id=s.id
+            WHERE (s.completed_at>=? AND s.completed_at<?) OR ret.sale_id IS NOT NULL
+            ORDER BY s.completed_at DESC,s.id DESC
+            LIMIT ? OFFSET ?
+            """,(rs,n)->{
+                BigDecimal revenue=rs.getBigDecimal(5),cost=rs.getBigDecimal(6),
+                    returns=rs.getBigDecimal(7),returnedCost=rs.getBigDecimal(8);
+                BigDecimal netRevenue=revenue.subtract(returns),netCogs=cost.subtract(returnedCost);
+                return new ProfitBySale(rs.getObject(1,UUID.class),rs.getString(2),rs.getTimestamp(3).toInstant(),
+                    rs.getString(4),p(revenue),p(returns),p(netRevenue),p(netCogs),p(netRevenue.subtract(netCogs)));
+            },a,b,a,b,a,b,a,b,size,page*size);
+        return new Page<>(rows,count,page,size);
     }
 
     public List<InventoryByWarehouse> inventory(boolean includeCosts){
