@@ -23,12 +23,12 @@ export function ReportsPage({canProfit}:{canProfit:boolean}){
  const range=useMemo(()=>`from=${encodeURIComponent(isoStart(from))}&to=${encodeURIComponent(isoEnd(to))}`,[from,to])
  const query=`${range}&refresh=${version}`
  const invalidRange=!from||!to||from>to
- const saleBreakdown=useResource<Paged<ProfitSale>>(canProfit&&profit&&!invalidRange?`/reports/profit/sales?${query}&page=${page}&size=25`:'')
+ const saleBreakdown=useResource<Paged<ProfitSale>>(canProfit&&profit&&!invalidRange?`/reports/profit/sales?${query}&page=${page}&size=25`:null)
  const {data,error,loading}=useResource<Snapshot>(`/reports/snapshot?${query}`)
  async function loadProfit(){if(invalidRange){setProfitError('اختر فترة صحيحة.');return}setProfit(null);setPage(0);setProfitError('');try{setProfit(await api<Profit[]>(`/reports/profit?${range}`))}catch(e){setProfitError(e instanceof Error?e.message:'تعذر تحميل تقرير الربح.') }}
  return <section className="page-stack">
   <div className="page-head"><div><p className="eyebrow">التحليل المالي</p><h1>التقارير والأرباح</h1><p>تتبع المبيعات وتكلفتها والمرتجعات والمصروفات بدقة، مع فصل النتائج حسب العملة.</p></div></div>
-  <div className="panel report-filters"><div className="form-grid"><label className="field"><span>من</span><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="field"><span>إلى</span><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><button className="primary" disabled={invalidRange} onClick={()=>{setVersion(v=>v+1);setProfit(null);setPage(0)}}>تحديث الفترة</button>{canProfit&&<button disabled={invalidRange} onClick={()=>void loadProfit()}>تحليل الأرباح</button>}</div><ErrorBox text={(invalidRange?"تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.":error)||profitError}/></div>
+  <div className="panel report-filters"><div className="form-grid"><label className="field"><span>من</span><input type="date" value={from} onChange={e=>{setFrom(e.target.value);setProfit(null);setPage(0)}}/></label><label className="field"><span>إلى</span><input type="date" value={to} onChange={e=>{setTo(e.target.value);setProfit(null);setPage(0)}}/></label><button className="primary" disabled={invalidRange} onClick={()=>{setVersion(v=>v+1);setProfit(null);setPage(0)}}>تحديث الفترة</button>{canProfit&&<button disabled={invalidRange} onClick={()=>void loadProfit()}>تحليل الأرباح</button>}</div><ErrorBox text={(invalidRange?"تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.":error)||profitError}/></div>
   {loading?<div className="panel">جارٍ تحميل التقارير…</div>:data&&<>
    <ReportTable title="المبيعات حسب العملة" headers={['العملة','الفواتير','المبيعات','المرتجعات','الصافي','المدفوع','ذمم نشأت']} rows={data.sales.map(x=>[x.currency,x.invoices,<Money value={x.grossSales}/>,<Money value={x.returns}/>,<Money value={x.netSales}/>,<Money value={x.paid}/>,<Money value={x.receivables}/>])}/>
    {canProfit&&profit&&<>
