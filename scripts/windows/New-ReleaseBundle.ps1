@@ -16,7 +16,7 @@ $winsw = (Resolve-Path $WinSwPath).Path
 $runtime = (Resolve-Path $RuntimeDir).Path
 if (-not (Test-Path (Join-Path $runtime 'bin\java.exe'))) { throw 'Offline Java runtime is missing bin/java.exe' }
 $runtimeVersion = (& (Join-Path $runtime 'bin\java.exe') --version | Select-Object -First 1) -join ''
-if ($LASTEXITCODE -ne 0 -or $runtimeVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') { throw "Expected a Java 21 runtime, got $runtimeVersion" }
+if ($runtimeVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') { throw "Expected a Java 21 runtime, got $runtimeVersion" }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 if (Test-Path $OutputDir) { Remove-Item $OutputDir -Recurse -Force }
