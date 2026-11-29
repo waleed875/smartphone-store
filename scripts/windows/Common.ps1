@@ -61,3 +61,14 @@ function Read-DbPassword([string]$InstallDir) {
     if ([string]::IsNullOrWhiteSpace($value)) { throw 'Database secret file is empty.' }
     return $value
 }
+
+# Prefer the privately packaged runtime; never depend on a machine-wide JDK.
+function Find-StoreJava([string]$InstallDir,[string]$BundleDir = '') {
+    $paths = @()
+    if ($InstallDir) { $paths += (Join-Path $InstallDir 'runtime\bin\java.exe') }
+    if ($BundleDir) { $paths += (Join-Path $BundleDir 'runtime\bin\java.exe') }
+    foreach ($path in $paths) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return (Resolve-Path -LiteralPath $path).Path }
+    }
+    throw 'Private Java runtime is missing. Use the complete Windows release ZIP.'
+}
