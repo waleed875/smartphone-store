@@ -15,7 +15,7 @@ if (-not (Test-Path $jar) -or -not (Test-Path $winsw) -or $installers.Count -ne 
 }
 $java = Find-StoreJava -InstallDir '' -BundleDir $bundle
 $version = (& $java --version | Select-Object -First 1) -join ''
-if ($LASTEXITCODE -ne 0 -or $version -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
+if ($version -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
     throw "Bundled runtime must be Java 21. Found: $version"
 }
 $null = Find-PostgresTool 'psql'
