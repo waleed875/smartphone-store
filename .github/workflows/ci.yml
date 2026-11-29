@@ -35,6 +35,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+      - name: Test isolated SQLite accounting migration feasibility
+        run: python3 -m unittest discover -s experimental/sqlite -p 'test_*.py' -v
       - name: Install frontend dependencies
         working-directory: frontend
         run: |
