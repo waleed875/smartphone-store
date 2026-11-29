@@ -13,11 +13,10 @@ $installers = @(Get-ChildItem (Join-Path $bundle 'desktop') -Filter '*-Setup.exe
 if (-not (Test-Path $jar) -or -not (Test-Path $winsw) -or $installers.Count -ne 1) {
     throw 'Extract the COMPLETE release ZIP before installing. Server, WinSW and Desktop installer must exist.'
 }
-$java = Get-Command java -ErrorAction SilentlyContinue
-if (-not $java) { throw 'Java 21 is missing. Install Java 21, then run this installer again.' }
-$version = (& $java.Source --version | Select-Object -First 1) -join ''
-if ($version -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
-    throw "Java 21 is required. Installed: $version"
+$java = Find-StoreJava -InstallDir '' -BundleDir $bundle
+$version = (& $java --version | Select-Object -First 1) -join ''
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
+    throw "Bundled runtime must be Java 21. Found: $version"
 }
 $null = Find-PostgresTool 'psql'
 $null = Find-PostgresTool 'pg_dump'
