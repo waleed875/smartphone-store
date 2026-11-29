@@ -51,6 +51,27 @@ jobs:
           TEST_DB_USERNAME: postgres
           TEST_DB_PASSWORD: isolated-ci-only
         run: mvn -B -ntp verify
+      - name: Check actual PostgreSQL to SQLite read-only mirror
+        env:
+          PGPASSWORD: isolated-ci-only
+        run: |
+          set -euo pipefail
+          command -v psql
+          python3 experimental/sqlite/mirror_export.py \
+            --host 127.0.0.1 --port 5432 --user postgres \
+            --database smartphone_store_test --allow-insecure-local \
+            --output /tmp/smartphone-store-inspection-mirror.sqlite3
+          python3 experimental/sqlite/mirror_export.py \
+            --verify /tmp/smartphone-store-inspection-mirror.sqlite3
+          python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect('/tmp/smartphone-store-inspection-mirror.sqlite3') as db:
+              tables = dict(db.execute('SELECT table_name,row_count FROM mirror_tables'))
+              assert len(tables) >= 20, 'Not all source tables were exported'
+              assert {'sales','journal_entry_lines','stock_balances','serial_identifiers'} <= tables.keys()
+              assert all(n >= 0 for n in tables.values())
+              print('Inspection mirror tables verified:', len(tables))
+          PY
       - name: Verify production profile with config-tree secret
         env:
           DB_URL: jdbc:postgresql://127.0.0.1:5432/smartphone_store_test
