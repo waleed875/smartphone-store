@@ -194,13 +194,21 @@ jobs:
           New-Item -ItemType Directory -Force ci-artifacts/tools | Out-Null
           Invoke-WebRequest -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe' -OutFile 'ci-artifacts/tools/WinSW-x64.exe'
           if ((Get-Item 'ci-artifacts/tools/WinSW-x64.exe').Length -ne 18243033) { throw 'Unexpected WinSW binary size.' }
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build private Java 21 runtime
+        shell: pwsh
+        run: ./scripts/windows/Build-JavaRuntime.ps1 -OutputDir './ci-artifacts/java-runtime'
       - name: Assemble and validate release bundle
         shell: pwsh
         run: |
-          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './ci-artifacts/server/smartphone-store-backend-1.2.1.jar' -DesktopInstaller './ci-artifacts/desktop/SmartphoneStore-Desktop-1.2.1-Setup.exe' -WinSwPath './ci-artifacts/tools/WinSW-x64.exe' -Version '1.2.1' -OutputDir './ci-release-bundle'
+          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './ci-artifacts/server/smartphone-store-backend-1.2.1.jar' -DesktopInstaller './ci-artifacts/desktop/SmartphoneStore-Desktop-1.2.1-Setup.exe' -WinSwPath './ci-artifacts/tools/WinSW-x64.exe' -RuntimeDir './ci-artifacts/java-runtime' -Version '1.2.1' -OutputDir './ci-release-bundle'
           $manifest = Get-Content './ci-release-bundle/release-manifest.json' -Raw | ConvertFrom-Json
           if ($manifest.version -ne '1.2.1' -or $manifest.architecture -ne 'x64' -or $manifest.signed -ne $false) { throw 'Release manifest validation failed.' }
           $hashes = Get-Content './ci-release-bundle/SHA256SUMS.txt'
+          if (-not (Test-Path './ci-release-bundle/runtime/bin/java.exe')) { throw 'Offline Java runtime absent from client package.' }
           if ($hashes.Count -lt 8) { throw 'Release bundle checksum inventory is unexpectedly small.' }
           Compress-Archive -Path './ci-release-bundle/*' -DestinationPath './SmartphoneStore-1.2.1-Windows-x64.zip'
           if ((Get-Item './SmartphoneStore-1.2.1-Windows-x64.zip').Length -lt 1000000) { throw 'Release ZIP is unexpectedly small.' }
