@@ -147,10 +147,15 @@ def write_mirror(csv_dir,catalog,output):
             conn.commit()
             verify_mirror(conn)
         finally: conn.close()
-        if target.exists(): raise FileExistsError('DESTINATION_EXISTS')
-        os.replace(temp,target)
-        try: target.chmod(0o600)
+        # An atomic hard link fails if the destination appeared meanwhile.
+        # os.replace() would silently overwrite a client's unrelated database.
+        # tmp is created in the same directory, so link() remains on one volume.
+        try: temp.chmod(0o600)
         except OSError: pass
+        try:
+            os.link(temp,target)
+        except FileExistsError as exc:
+            raise FileExistsError('DESTINATION_EXISTS') from exc
         return target
     finally:
         if temp.exists(): temp.unlink()
