@@ -89,8 +89,17 @@ def verify_mirror(conn):
     info=dict(conn.execute('SELECT key,value FROM mirror_info'))
     if info.get('kind')!='INSPECTION_ONLY_NOT_APPLICATION_DATABASE':
         raise ValueError('NOT_A_MIRROR_DATABASE')
-    for name,cols_text,n,expected,sums_text in conn.execute(
-            'SELECT table_name,columns_json,row_count,sha256,number_totals_json FROM mirror_tables'):
+    expected_count=int(info.get('expected_table_count','-1'))
+    expected_catalog_hash=info.get('catalog_sha256','')
+    table_rows=conn.execute(
+        'SELECT table_name,columns_json,row_count,sha256,number_totals_json FROM mirror_tables ORDER BY table_name').fetchall()
+    catalog_blob=json.dumps(
+        [(name,cols) for name,cols,_,_,_ in table_rows],
+        ensure_ascii=False,separators=(',',':')).encode('utf-8')
+    if (expected_count<=0 or len(table_rows)!=expected_count or
+            sha256(catalog_blob).hexdigest()!=expected_catalog_hash):
+        raise ValueError('MIRROR_CATALOG_INCOMPLETE')
+    for name,cols_text,n,expected,sums_text in table_rows:
         cols=json.loads(cols_text)
         fields=','.join(quoted(c['name']) for c in cols)
         digest=sha256()
@@ -122,6 +131,11 @@ def write_mirror(csv_dir,catalog,output):
             conn.execute("INSERT INTO mirror_info VALUES ('format_version','1')")
             if not catalog: raise ValueError('SOURCE_HAS_NO_PUBLIC_TABLES')
             names=set()
+            expected_catalog=json.dumps(
+                [(t['table'],json.dumps(t['columns'],ensure_ascii=False)) for t in sorted(catalog,key=lambda t:t['table'])],
+                ensure_ascii=False,separators=(',',':')).encode('utf-8')
+            conn.execute("INSERT INTO mirror_info VALUES ('expected_table_count',?)",(str(len(catalog)),))
+            conn.execute("INSERT INTO mirror_info VALUES ('catalog_sha256',?)",(sha256(expected_catalog).hexdigest(),))
             for i,t in enumerate(catalog):
                 name=t['table'];cols=t['columns']
                 if name in names or not cols: raise ValueError('INVALID_SOURCE_CATALOG')
