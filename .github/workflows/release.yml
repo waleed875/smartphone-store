@@ -60,6 +60,10 @@ jobs:
         shell: pwsh
         run: mvn -B -ntp -DskipTests package
 
+      - name: Build private Java 21 runtime
+        shell: pwsh
+        run: ./scripts/windows/Build-JavaRuntime.ps1 -OutputDir './build-tools/java-runtime'
+
       - name: Build desktop installer
         working-directory: desktop
         shell: pwsh
@@ -121,6 +125,7 @@ jobs:
             -JarPath (Join-Path './backend/target' $env:SERVER_JAR) `
             -DesktopInstaller (Join-Path './desktop/dist' $env:DESKTOP_INSTALLER) `
             -WinSwPath './build-tools/WinSW-x64.exe' `
+            -RuntimeDir './build-tools/java-runtime' `
             -Version $env:RELEASE_VERSION `
             -Signed $signed `
             -OutputDir './release-bundle'
