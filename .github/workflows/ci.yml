@@ -103,6 +103,9 @@ jobs:
       - name: Run dependency-free domain tests on Windows
         shell: pwsh
         run: ./scripts/Test-Domain.ps1
+      - name: Test remote PostgreSQL migration safeguards
+        shell: pwsh
+        run: ./scripts/windows/Test-TransferSafety.ps1
       - name: Parse all PowerShell scripts
         shell: pwsh
         run: |
