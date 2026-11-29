@@ -6,7 +6,6 @@ import com.smartphonestore.finance.FinanceService;
 import com.smartphonestore.inventory.InventoryService;
 import com.smartphonestore.sales.SaleService;
 import com.smartphonestore.sales.SalesAftercareService;
-import com.smartphonestore.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +45,6 @@ class ProfitScenarioIntegrationTest {
     @Autowired SalesAftercareService aftercare;
     @Autowired FinanceService finance;
     @Autowired ReportService reports;
-    @Autowired UserRepository users;
     @Autowired JdbcTemplate db;
 
     private BigDecimal decimal(String s) { return new BigDecimal(s); }
@@ -68,8 +66,11 @@ class ProfitScenarioIntegrationTest {
 
     @Test
     void discountedSalePartialReturnAndExpenseMatchProfitAndStock() {
-        var u=users.findAll().stream().findFirst().orElseThrow();
-        var actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of());
+        UUID actorId=UUID.randomUUID();
+        String username="profit-scenario-"+actorId.toString().substring(0,12);
+        db.update("INSERT INTO app_users(id,username,display_name,password_hash,active) VALUES (?,?,?,?,true)",
+                actorId,username,"Profit Scenario Actor","test-only");
+        var actor=new AuthenticatedUser(actorId,username,"Profit Scenario Actor",Set.of());
         UUID bank=db.queryForObject("SELECT id FROM payment_methods WHERE code='BANK_TRANSFER'",UUID.class);
         UUID expenseCategory=db.queryForObject("SELECT id FROM expense_categories WHERE code='GENERAL'",UUID.class);
         String tag=UUID.randomUUID().toString();
