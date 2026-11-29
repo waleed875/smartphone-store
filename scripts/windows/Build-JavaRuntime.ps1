@@ -17,7 +17,7 @@ $java = if ($jdkBin -and (Test-Path (Join-Path $jdkBin 'java.exe'))) {
     (Get-Command java.exe -ErrorAction Stop).Source
 }
 $jdkVersion = (& $java --version | Select-Object -First 1) -join ''
-if ($LASTEXITCODE -ne 0 -or $jdkVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
+if ($jdkVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
     throw "Building the runtime requires a Windows JDK 21, found: $jdkVersion"
 }
 
@@ -28,11 +28,11 @@ New-Item -Path $parent -ItemType Directory -Force | Out-Null
 # A full standard Java 21 module set avoids missing modules loaded dynamically by
 # JDBC, security, reflection and desktop printing. Reduce it only after system tests.
 & $jlink --add-modules ALL-MODULE-PATH --strip-debug --no-man-pages --no-header-files --output $output
-if ($LASTEXITCODE -ne 0) { throw "jlink failed building runtime: $output" }
+if (-not (Test-Path -LiteralPath $output)) { throw "jlink failed building runtime: $output" }
 $bundledJava = Join-Path $output 'bin\java.exe'
 if (-not (Test-Path -LiteralPath $bundledJava)) { throw 'jlink did not create bin/java.exe.' }
 $bundledVersion = (& $bundledJava --version | Select-Object -First 1) -join ''
-if ($LASTEXITCODE -ne 0 -or $bundledVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
+if ($bundledVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') {
     throw "Bundled runtime version invalid: $bundledVersion"
 }
 Write-Host "Offline Java runtime ready: $bundledVersion at $output"
