@@ -189,8 +189,15 @@ def export_postgres(host,port,user,database,output,sslmode='verify-full',
         sql=['BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;']
         for i,t in enumerate(catalog):
             file=Path(workspace)/f'{i:05d}.csv'
-            sql.append('\\copy (SELECT row_to_json(t) FROM '+quoted('public')+'.'+
-                       quoted(t['table'])+' AS t) TO '+copy_literal(file)+' WITH (FORMAT csv)')
+            # Cast every source field to PostgreSQL TEXT first. In particular,
+            # JSONB and arrays must remain original PostgreSQL-typed text:
+            # recursively decoding JSON then re-encoding it as Python JSON can
+            # silently turn decimal JSON numbers into quoted strings.
+            cols=t['columns']
+            fields=','.join('(p.'+quoted(c['name'])+')::text AS '+quoted(c['name']) for c in cols)
+            sql.append('\\copy (SELECT row_to_json(t) FROM (SELECT '+fields+
+                       ' FROM '+quoted('public')+'.'+quoted(t['table'])+
+                       ' AS p) AS t) TO '+copy_literal(file)+' WITH (FORMAT csv)')
         sql.append('COMMIT;')
         subprocess.run(args,input='\n'.join(sql)+'\n',text=True,encoding='utf-8',
                        capture_output=True,env=env,check=True)
