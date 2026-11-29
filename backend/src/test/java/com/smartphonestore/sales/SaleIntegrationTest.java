@@ -41,6 +41,18 @@ class SaleIntegrationTest {
     F serialized(){String tag=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("W "+tag),actor);var p=catalog.createProduct(new ProductRequest("Phone "+tag,null,null,Tracking.SERIALIZED),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",tag,new BigDecimal("500"),new BigDecimal("300"),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),1,null,"Opening",List.of(new SerialInput(imei(),null,"SN"+tag.substring(0,8).toUpperCase(),new BigDecimal("250")))),actor);return new F(v,w.id());}
     SaleRequest sale(F f,int qty,String price,UUID customer,List<UUID> serials,String paid){return new SaleRequest(f.warehouse,customer,"USD",BigDecimal.ZERO,"",List.of(new SaleLineInput(f.variant.id(),qty,new BigDecimal(price),serials)),new BigDecimal(paid).signum()==0?List.of():List.of(new SalePaymentInput(cash,new BigDecimal(paid),"")));}
 
+    @Test void foreignCurrencySaleIsRejectedBeforeStockChanges(){
+        var f=quantity(2,"10","20");
+        String base=db.queryForObject("SELECT currency FROM store_settings WHERE id=1",String.class);
+        String other="USD".equals(base)?"EUR":"USD";
+        var request=new SaleRequest(f.warehouse,null,other,BigDecimal.ZERO,"",List.of(
+            new SaleLineInput(f.variant.id(),1,new BigDecimal("30"),List.of())),
+            List.of(new SalePaymentInput(cash,new BigDecimal("30"),"")));
+        var error=assertThrows(ApiException.class,()->sales.complete(UUID.randomUUID(),request,actor));
+        assertEquals("SALE_CURRENCY_MUST_MATCH_STORE",error.getCode());
+        assertEquals(2,db.queryForObject("SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",Integer.class,f.variant.id(),f.warehouse));
+    }
+
     @Test void cashSaleReducesStockAndPostsBalancedJournal(){var f=quantity(5,"20","50");var result=sales.complete(UUID.randomUUID(),sale(f,2,"80",null,List.of(),"160"),actor);assertEquals("COMPLETED",result.status());assertEquals("0.0000",result.balance());assertEquals(3,db.queryForObject("SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",Integer.class,f.variant.id(),f.warehouse));assertEquals(-2,db.queryForObject("SELECT sum(quantity_delta) FROM stock_movements WHERE sale_item_id IS NOT NULL AND variant_id=?",Integer.class,f.variant.id()));UUID j=db.queryForObject("SELECT id FROM journal_entries WHERE source_type='SALE' AND source_id=?",UUID.class,result.id());assertEquals(0,db.queryForObject("SELECT sum(debit)-sum(credit) FROM journal_entry_lines WHERE entry_id=?",BigDecimal.class,j).signum());}
 
     @Test void creditSaleRequiresCustomerAndCreatesReceivable(){var f=quantity(3,"10","20");assertEquals("CUSTOMER_REQUIRED_FOR_CREDIT",assertThrows(ApiException.class,()->sales.complete(UUID.randomUUID(),sale(f,1,"50",null,List.of(),"10"),actor)).getCode());var c=customers.create(UUID.randomUUID(),new CustomerInput("Credit customer","+41790000000","","",""),actor);var result=sales.complete(UUID.randomUUID(),sale(f,1,"50",c.id(),List.of(),"10"),actor);assertEquals("40.0000",result.balance());assertEquals(0,new BigDecimal("40.0000").compareTo(db.queryForObject("SELECT debit FROM customer_ledger_entries WHERE source_id=?",BigDecimal.class,result.id())));}
