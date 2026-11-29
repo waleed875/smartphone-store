@@ -74,6 +74,14 @@ jobs:
               assert all(n >= 0 for n in tables.values())
               print('Inspection mirror tables verified:', len(tables))
           PY
+      - name: Compare PostgreSQL and SQLite profit reports in Java
+        working-directory: backend
+        env:
+          TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/smartphone_store_test
+          TEST_DB_USERNAME: postgres
+          TEST_DB_PASSWORD: isolated-ci-only
+          TEST_SQLITE_MIRROR: /tmp/smartphone-store-inspection-mirror.sqlite3
+        run: mvn -B -ntp -Dtest=SqliteMirrorProfitParityTest test
       - name: Verify production profile with config-tree secret
         env:
           DB_URL: jdbc:postgresql://127.0.0.1:5432/smartphone_store_test
