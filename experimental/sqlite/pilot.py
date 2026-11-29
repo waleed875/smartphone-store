@@ -106,7 +106,7 @@ def open_database(filename):
 def initialize(conn):
     conn.executescript(SCHEMA)
     conn.executemany("INSERT INTO accounts(code,kind) VALUES (?,?)", [
-        ("1000", "ASSET"), ("1200", "ASSET"), ("4000", "REVENUE"),
+        ("1000", "ASSET"), ("1200", "ASSET"), ("3000", "EQUITY"), ("4000", "REVENUE"),
         ("5000", "EXPENSE"), ("5100", "EXPENSE")
     ])
 
