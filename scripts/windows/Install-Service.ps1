@@ -7,7 +7,7 @@ param(
 Assert-Administrator
 
 $winsw = (Resolve-Path $WinSwPath).Path
-$java = (Get-Command java -ErrorAction Stop).Source
+$java = Find-StoreJava -InstallDir $InstallDir
 $appJar = Join-Path $InstallDir 'app.jar'
 $secretFile = Join-Path $InstallDir 'secrets\DB_PASSWORD'
 if (-not (Test-Path $appJar)) { throw "Application JAR not found: $appJar. Run Initialize-Production.ps1 first." }
