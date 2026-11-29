@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL",matches=".+")
 class FinanceIntegrationTest {
  @DynamicPropertySource static void db(DynamicPropertyRegistry r){r.add("spring.datasource.url",()->System.getenv("TEST_DB_URL"));r.add("spring.datasource.username",()->System.getenv().getOrDefault("TEST_DB_USERNAME","postgres"));r.add("spring.datasource.password",()->System.getenv().getOrDefault("TEST_DB_PASSWORD","postgres"));}
- @Autowired com.smartphonestore.reports.ReportService reports; @Autowired FinanceService finance; @Autowired AccountingQueryService accountingQuery; @Autowired AccountingManagementService accountingManagement; @Autowired JdbcTemplate jdbc;
+ @Autowired com.smartphonestore.reports.ReportService reports; @Autowired com.smartphonestore.settings.StoreSettingsService storeSettings; @Autowired FinanceService finance; @Autowired AccountingQueryService accountingQuery; @Autowired AccountingManagementService accountingManagement; @Autowired JdbcTemplate jdbc;
  AuthenticatedUser actor; UUID cash,category;
  @BeforeEach void setup(){UUID preferredId=UUID.nameUUIDFromBytes("finance-test-actor".getBytes(StandardCharsets.UTF_8));jdbc.update("INSERT INTO app_users(id,username,display_name,password_hash,active) VALUES (?,?,?,?,true) ON CONFLICT (username) DO NOTHING",preferredId,"finance-test-actor","Finance Test Actor","test-only");UUID userId=jdbc.queryForObject("SELECT id FROM app_users WHERE username='finance-test-actor'",UUID.class);actor=new AuthenticatedUser(userId,"finance-test-actor","Finance Test Actor",Set.of());cash=jdbc.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);category=jdbc.queryForObject("SELECT id FROM expense_categories WHERE code='GENERAL'",UUID.class);}
  String currency(){String letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ";for(int tries=0;tries<100;tries++){String c=""+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26))+letters.charAt(ThreadLocalRandom.current().nextInt(26));if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM cash_sessions WHERE currency=? AND status='OPEN')",Boolean.class,c)))return c;}throw new IllegalStateException();}
@@ -39,6 +39,22 @@ class FinanceIntegrationTest {
   assertEquals(0,new BigDecimal("17.2500").compareTo(new BigDecimal(result.operatingExpenses())));
   assertEquals(0,new BigDecimal("-17.2500").compareTo(new BigDecimal(result.profitAfterExpenses())));
   assertEquals(0,new BigDecimal(result.grossProfit()).compareTo(BigDecimal.ZERO));
+ }
+
+ @Test void postedEntriesLockStoreBaseCurrency(){
+  var original=storeSettings.get();
+  String next="USD".equals(original.currency())?"EUR":"USD";
+  String c=currency();
+  finance.open(UUID.randomUUID(),new OpenSessionRequest(c,new BigDecimal("100"),""),actor);
+  finance.createExpense(UUID.randomUUID(),new ExpenseRequest(category,cash,c,new BigDecimal("5"),"Currency lock case",""),actor);
+  var proposed=new com.smartphonestore.settings.StoreSettingsDtos.UpdateStoreSettingsRequest(
+      original.storeName(),original.storePhone(),original.storeAddress(),next,
+      original.receiptFooter(),original.receiptPaperWidth(),original.autoPrintReceipt(),
+      original.defaultWarehouseId(),original.defaultWarrantyDays(),original.allowCreditSales(),
+      original.backupRetentionDays());
+  var err=assertThrows(ApiException.class,()->storeSettings.update(proposed,actor.id(),null));
+  assertEquals("STORE_CURRENCY_LOCKED",err.getCode());
+  assertEquals(original.currency(),storeSettings.get().currency());
  }
 
  @Test void cashExpenseRequiresOpenSession(){String c=currency();var e=assertThrows(ApiException.class,()->finance.createExpense(UUID.randomUUID(),new ExpenseRequest(category,cash,c,new BigDecimal("20"),"Rent",""),actor));assertEquals("CASH_SESSION_REQUIRED",e.getCode());}
