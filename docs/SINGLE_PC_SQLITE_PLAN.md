@@ -9,7 +9,7 @@
 ## ما نملكه الآن
 
 - إنتاج **PostgreSQL + Java 21 + React/Electron**؛ يشتغل على نفس جهاز المتجر مع خدمة محلية.
-- `INSTALL-LOCAL.cmd` يختصر الإعداد، لكنه يتطلب حاليًا Java 21 وPostgreSQL 18 محليًا. **ليس** مثبّتًا مكتفيًا ذاتيًا بعد.
+- `INSTALL-LOCAL.cmd` يختصر الإعداد، وتتضمن حزمته Java 21 خاصًا بالتطبيق، لكنه يتطلب PostgreSQL 18 محليًا. **ليس** مثبّتًا مكتفيًا ذاتيًا بعد.
 - `Transfer-FromPostgres.ps1` يصدّر قاعدة السيرفر ويستوردها إلى PostgreSQL المحلي مع فحوص المجاميع، وليس إلى SQLite.
 - `experimental/sqlite/pilot.py` نموذج مستقل (ليس جزءًا من الخادم أو حزمة المستخدم) يختبر أهم المتطلبات المحاسبية باستخدام SQLite في مكتبة Python القياسية؛ لا تحتاج نسخة المستخدم إلى Python.
 - اختبارات النموذج `experimental/sqlite/test_pilot.py` تعمل في GitHub Actions باستخدام `python3 -m unittest discover -s experimental/sqlite -v`.
