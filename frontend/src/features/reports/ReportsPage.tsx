@@ -21,12 +21,12 @@ function monthStart(){const d=new Date();d.setDate(1);return localDate(d)}
 
 export function ReportsPage({canProfit}:{canProfit:boolean}){
  const [from,setFrom]=useState(monthStart()),[to,setTo]=useState(today()),[version,setVersion]=useState(0),[page,setPage]=useState(0),[profit,setProfit]=useState<Profit[]|null>(null),[profitError,setProfitError]=useState('')
- const range=useMemo(()=>`from=${encodeURIComponent(isoStart(from))}&to=${encodeURIComponent(isoEnd(to))}`,[from,to])
- const query=`${range}&refresh=${version}`
- const invalidRange=!from||!to||from>to
- const saleBreakdown=useResource<Paged<ProfitSale>>(canProfit&&profit&&!invalidRange?`/reports/profit/sales?${query}&page=${page}&size=25`:null)
- const {data,error,loading}=useResource<Snapshot>(`/reports/snapshot?${query}`)
- async function loadProfit(){if(invalidRange){setProfitError('اختر فترة صحيحة.');return}setProfit(null);setPage(0);setProfitError('');try{setProfit(await api<Profit[]>(`/reports/profit?${range}`))}catch(e){setProfitError(e instanceof Error?e.message:'تعذر تحميل تقرير الربح.') }}
+ const invalidRange=!from||!to||from>to||!Number.isFinite(Date.parse(`${from}T00:00:00`))||!Number.isFinite(Date.parse(`${to}T00:00:00`))
+ const range=useMemo(()=>invalidRange?null:`from=${encodeURIComponent(isoStart(from))}&to=${encodeURIComponent(isoEnd(to))}`,[from,to,invalidRange])
+ const query=range?`${range}&refresh=${version}`:null
+ const saleBreakdown=useResource<Paged<ProfitSale>>(canProfit&&profit&&query?`/reports/profit/sales?${query}&page=${page}&size=25`:null)
+ const {data,error,loading}=useResource<Snapshot>(query?`/reports/snapshot?${query}`:null)
+ async function loadProfit(){if(!range){setProfitError('اختر فترة صحيحة.');return}setProfit(null);setPage(0);setProfitError('');try{setProfit(await api<Profit[]>(`/reports/profit?${range}`))}catch(e){setProfitError(e instanceof Error?e.message:'تعذر تحميل تقرير الربح.') }}
  return <section className="page-stack">
   <div className="page-head"><div><p className="eyebrow">التحليل المالي</p><h1>التقارير والأرباح</h1><p>تتبع المبيعات وتكلفتها والمرتجعات والمصروفات بدقة، مع فصل النتائج حسب العملة.</p></div></div>
   <div className="panel report-filters"><div className="form-grid"><label className="field"><span>من</span><input type="date" value={from} onChange={e=>{setFrom(e.target.value);setProfit(null);setPage(0)}}/></label><label className="field"><span>إلى</span><input type="date" value={to} onChange={e=>{setTo(e.target.value);setProfit(null);setPage(0)}}/></label><button className="primary" disabled={invalidRange} onClick={()=>{setVersion(v=>v+1);setProfit(null);setPage(0)}}>تحديث الفترة</button>{canProfit&&<button disabled={invalidRange} onClick={()=>void loadProfit()}>تحليل الأرباح</button>}</div><ErrorBox text={(invalidRange?"تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.":error)||profitError}/></div>
