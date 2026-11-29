@@ -1,6 +1,8 @@
 package com.smartphonestore.sales;
 
 import com.smartphonestore.audit.AuditService;
+import com.smartphonestore.common.ApiException;
+import org.springframework.http.HttpStatus;
 import com.smartphonestore.auth.AuthenticatedUser;
 import jakarta.validation.Validator;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +26,7 @@ public class SaleService {
     private SaleResult result(UUID id){return db.queryForObject("SELECT id,document_number,customer_id,currency,subtotal,discount,total,paid,balance,status FROM sales WHERE id=?",(s,n)->new SaleResult(s.getObject(1,UUID.class),s.getString(2),s.getObject(3,UUID.class),s.getString(4),s.getBigDecimal(5).toPlainString(),s.getBigDecimal(6).toPlainString(),s.getBigDecimal(7).toPlainString(),s.getBigDecimal(8).toPlainString(),s.getBigDecimal(9).toPlainString(),s.getString(10)),id);}
     private BigDecimal discountShare(BigDecimal discount,BigDecimal gross,BigDecimal subtotal,boolean last,BigDecimal allocated){return last?discount.subtract(allocated):discount.multiply(gross).divide(subtotal,4,RoundingMode.HALF_UP);}
     private String requestHash(SaleRequest r){List<String> f=new ArrayList<>(List.of(r.warehouseId().toString(),Objects.toString(r.customerId(),""),r.currency(),r.discount().toPlainString(),text(r.notes())));for(var l:r.lines()){f.add(l.variantId().toString());f.add(Integer.toString(l.quantity()));f.add(l.unitPrice().toPlainString());l.serialItemIds().forEach(x->f.add(x.toString()));}for(var p:r.payments()){f.add(p.paymentMethodId().toString());f.add(p.amount().toPlainString());f.add(text(p.reference()));}return fingerprint(f.toArray(String[]::new));}
-    private void validateBase(SaleRequest r){validate(validator,r);try{Currency.getInstance(r.currency());}catch(Exception e){throw invalid("INVALID_CURRENCY");}if(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id=?)",Boolean.class,r.warehouseId())))throw missing();Set<UUID> variants=new HashSet<>();Set<UUID> serials=new HashSet<>();for(var l:r.lines()){if(!variants.add(l.variantId()))throw invalid("DUPLICATE_SALE_VARIANT");money(l.unitPrice(),false);for(UUID id:l.serialItemIds())if(!serials.add(id))throw conflict("DUPLICATE_SERIAL_ITEM");}money(r.discount(),true);}
+    private void validateBase(SaleRequest r){validate(validator,r);try{Currency.getInstance(r.currency());}catch(Exception e){throw invalid("INVALID_CURRENCY");}String baseCurrency=db.queryForObject("SELECT currency FROM store_settings WHERE id=1 FOR SHARE",String.class);if(!r.currency().equals(baseCurrency))throw new ApiException(HttpStatus.CONFLICT,"SALE_CURRENCY_MUST_MATCH_STORE","عملة البيع يجب أن تطابق عملة المتجر حتى تفعيل تحويل العملات.");if(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id=?)",Boolean.class,r.warehouseId())))throw missing();Set<UUID> variants=new HashSet<>();Set<UUID> serials=new HashSet<>();for(var l:r.lines()){if(!variants.add(l.variantId()))throw invalid("DUPLICATE_SALE_VARIANT");money(l.unitPrice(),false);for(UUID id:l.serialItemIds())if(!serials.add(id))throw conflict("DUPLICATE_SERIAL_ITEM");}money(r.discount(),true);}
     private Prepared prepare(SaleLineInput input,UUID warehouse,BigDecimal share){
         var rows=db.queryForList("""
             SELECT v.name,v.sku,v.minimum_price,v.warranty_days,v.active,p.name product_name,p.tracking
