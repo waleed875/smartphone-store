@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
+import './profit-report.css'
 import { ErrorBox, Money, Pager, useResource } from '../../components/ui'
 
 type Sales={currency:string;invoices:number;grossSales:string;returns:string;netSales:string;paid:string;receivables:string}
