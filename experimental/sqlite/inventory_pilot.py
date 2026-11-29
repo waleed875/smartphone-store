@@ -275,8 +275,6 @@ def return_sale(conn, *, key, sale_id, quantity, serial_ids=(), date="2026-11-29
                 cost+=one[0]
                 conn.execute("""UPDATE pilot_serial_items
                     SET status='RETURNED_PENDING_INSPECTION' WHERE id=?""",(serial_id,))
-                conn.execute("INSERT INTO pilot_return_serials(return_id,serial_item_id) VALUES (?,?)",
-                             (key,serial_id))
                 _movement(conn,"SALE_RETURN",key,variant,warehouse,1,one[0],serial_id)
             _guard_units(cost)
         else:
@@ -287,6 +285,9 @@ def return_sale(conn, *, key, sale_id, quantity, serial_ids=(), date="2026-11-29
         _set_balance(conn,variant,warehouse,qty+quantity,stock_cost+cost)
         conn.execute("""INSERT INTO pilot_returns(id,sale_id,quantity,refund_units,recovered_cost_units)
             VALUES (?,?,?,?,?)""",(key,sale_id,quantity,refund,cost))
+        for serial_id in serial_ids:
+            conn.execute("INSERT INTO pilot_return_serials(return_id,serial_item_id) VALUES (?,?)",
+                         (key,serial_id))
         conn.execute("""UPDATE pilot_sales SET returned_qty=returned_qty+?,
             returned_revenue_units=returned_revenue_units+?,
             returned_cost_units=returned_cost_units+? WHERE id=?""",
