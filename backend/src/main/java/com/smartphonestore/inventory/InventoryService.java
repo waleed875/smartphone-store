@@ -132,8 +132,8 @@ public class InventoryService {
         long pieces=db.queryForObject("SELECT coalesce(sum(quantity),0) FROM stock_balances",Long.class);
         long serials=db.queryForObject("SELECT count(*) FROM inventory_serial_items WHERE status='AVAILABLE'",Long.class);
         long low=db.queryForObject("SELECT count(*) FROM product_variants v WHERE v.active AND coalesce((SELECT sum(quantity) FROM stock_balances WHERE variant_id=v.id),0)<=v.reorder_level",Long.class);
-        // Serialized value uses individual actual costs, not a rounded blended average.
-        String value=cost?db.queryForObject("SELECT (SELECT coalesce(sum(sb.quantity*sb.average_cost),0) FROM stock_balances sb JOIN product_variants v ON v.id=sb.variant_id JOIN products p ON p.id=v.product_id WHERE p.tracking='QUANTITY') + (SELECT coalesce(sum(actual_cost),0) FROM inventory_serial_items WHERE status='AVAILABLE')",BigDecimal.class).toPlainString():null;
+        // Exact inventory valuation includes serialized actual costs through stock_balances.total_cost;
+        String value=cost?db.queryForObject("SELECT coalesce(sum(total_cost),0) FROM stock_balances",BigDecimal.class).toPlainString():null;
         return new Summary(products,variants,pieces,serials,low,value);
     }
 }
