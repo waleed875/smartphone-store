@@ -63,6 +63,8 @@ jobs:
             --output /tmp/smartphone-store-inspection-mirror.sqlite3
           python3 experimental/sqlite/mirror_export.py \
             --verify /tmp/smartphone-store-inspection-mirror.sqlite3
+          python3 experimental/sqlite/mirror_audit.py \
+            --verify /tmp/smartphone-store-inspection-mirror.sqlite3
           python3 - <<'PY'
           import sqlite3
           with sqlite3.connect('/tmp/smartphone-store-inspection-mirror.sqlite3') as db:
