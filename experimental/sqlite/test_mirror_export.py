@@ -74,6 +74,23 @@ class MirrorExportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'MIRROR_RECONCILIATION_FAILED'):
                 verify_mirror(db)
 
+    def test_verify_fails_if_entire_table_is_removed_from_catalog(self):
+        write_mirror(self.csvdir, CATALOG, self.output)
+        with sqlite3.connect(self.output) as db:
+            db.execute("DELETE FROM mirror_tables WHERE table_name='sales'")
+            with self.assertRaisesRegex(ValueError, 'MIRROR_CATALOG_INCOMPLETE'):
+                verify_mirror(db)
+
+    def test_race_when_target_appears_before_final_publish_never_overwrites(self):
+        original_link = __import__('os').link
+        def target_appears(source,destination):
+            Path(destination).write_text('precious data',encoding='utf-8')
+            return original_link(source,destination)
+        with patch('mirror_export.os.link',side_effect=target_appears):
+            with self.assertRaises(FileExistsError):
+                write_mirror(self.csvdir, CATALOG, self.output)
+        self.assertEqual('precious data',self.output.read_text(encoding='utf-8'))
+
     def test_verify_catches_mutated_text_even_when_totals_identical(self):
         write_mirror(self.csvdir, CATALOG, self.output)
         with sqlite3.connect(self.output) as db:
