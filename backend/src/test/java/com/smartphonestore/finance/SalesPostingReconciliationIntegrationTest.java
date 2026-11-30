@@ -161,6 +161,85 @@ class SalesPostingReconciliationIntegrationTest {
    ""","Completion/partial/full return status must reflect actual returned units");
  }
 
+ @Test void invoiceLineDiscountAndCostTotalsAlwaysReconcileWithHeader(){
+  zero("""
+   SELECT count(*) FROM sales s
+   WHERE s.subtotal<>coalesce((
+      SELECT sum(i.gross_total) FROM sale_items i WHERE i.sale_id=s.id),0)
+      OR s.discount<>coalesce((
+      SELECT sum(i.discount_share) FROM sale_items i WHERE i.sale_id=s.id),0)
+      OR s.total<>coalesce((
+      SELECT sum(i.net_total) FROM sale_items i WHERE i.sale_id=s.id),0)
+      OR NOT EXISTS (SELECT 1 FROM sale_items i WHERE i.sale_id=s.id)
+      OR EXISTS (
+        SELECT 1 FROM sale_items i WHERE i.sale_id=s.id AND
+        (i.gross_total<>i.unit_price*i.quantity
+         OR i.net_total<>i.gross_total-i.discount_share
+         OR i.discount_share<0 OR i.net_total<i.quantity*0.0001
+         OR i.cost_total<0))
+   ""","All invoice lines and discount shares must reconcile exactly");
+ }
+
+ @Test void returnLineRefundAndOriginalCostAlwaysReconcileWithReturnHeader(){
+  zero("""
+   SELECT count(*) FROM sale_returns r
+   WHERE r.total<>coalesce((
+      SELECT sum(rl.amount) FROM sale_return_lines rl WHERE rl.return_id=r.id),0)
+      OR r.cost_total<>coalesce((
+      SELECT sum(rl.cost_amount) FROM sale_return_lines rl WHERE rl.return_id=r.id),0)
+      OR NOT EXISTS (SELECT 1 FROM sale_return_lines rl WHERE rl.return_id=r.id)
+      OR EXISTS (
+        SELECT 1 FROM sale_return_lines rl
+        JOIN sale_items i ON i.id=rl.sale_item_id
+        JOIN sales s ON s.id=i.sale_id
+        WHERE rl.return_id=r.id AND
+        (s.id<>r.sale_id OR s.currency<>r.currency
+         OR rl.variant_id<>i.variant_id OR rl.amount<=0
+         OR rl.cost_amount<0 OR rl.quantity<=0))
+   ""","Refund must match its original invoice, currency, items, price and stock cost");
+ }
+
+ @Test void everyRefundSettlementMatchesCashOrCustomerReceivableAndJournal(){
+  zero("""
+   SELECT count(*) FROM sale_returns r
+   WHERE (r.refund_to_receivable AND (
+       r.customer_id IS NULL
+       OR (SELECT count(*) FROM customer_ledger_entries l
+           WHERE l.source_type='SALE_RETURN' AND l.source_id=r.id
+             AND l.customer_id=r.customer_id AND l.currency=r.currency
+             AND l.credit=r.total AND l.debit=0)<>1
+       OR r.total<>coalesce((
+           SELECT sum(l.credit-l.debit)
+           FROM journal_entries j JOIN journal_entry_lines l ON l.entry_id=j.id
+           WHERE j.source_type='SALE_RETURN' AND j.source_id=r.id
+             AND l.account_code='1100'),0)
+     ))
+     OR (NOT r.refund_to_receivable AND (
+       r.refund_method_id IS NULL
+       OR EXISTS(SELECT 1 FROM customer_ledger_entries l
+                 WHERE l.source_type='SALE_RETURN' AND l.source_id=r.id)
+       OR r.total<>coalesce((
+           SELECT sum(l.credit-l.debit)
+           FROM journal_entries j JOIN journal_entry_lines l ON l.entry_id=j.id
+           JOIN payment_methods m ON m.account_code=l.account_code
+           WHERE j.source_type='SALE_RETURN' AND j.source_id=r.id
+             AND m.id=r.refund_method_id),0)
+     ))
+   ""","Refund cash and customer-credit channels must match the ledger exactly");
+ }
+
+ @Test void salePaymentMethodsMatchJournalDebitsAndSourceAccount(){
+  zero("""
+   SELECT count(*) FROM sale_payments p
+   JOIN payment_methods m ON m.id=p.payment_method_id
+   WHERE NOT EXISTS (
+     SELECT 1 FROM journal_entries j JOIN journal_entry_lines l ON l.entry_id=j.id
+     WHERE j.source_type='SALE' AND j.source_id=p.sale_id
+       AND l.account_code=m.account_code AND l.debit>=p.amount
+   )
+   ""","Every sale payment must have a matching financial account debit");
+ }
+
  @Test void noSaleReceivableExistsWithoutSameCurrencyAndMatchingInvoiceBalance(){
   zero("""
    SELECT count(*) FROM sales s WHERE s.balance>0 AND (
