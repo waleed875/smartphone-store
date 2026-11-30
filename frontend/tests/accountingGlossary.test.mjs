@@ -34,5 +34,5 @@ test('beginner terms do not accidentally suggest that trial balance proves invoi
  assert.match(accountingGlossaryByKey.trial.explanation,/لا يثبت وحده صحة كل فاتورة/)
  assert.match(accountingGlossaryByKey.returns.explanation,/تاريخ إرجاعه/)
  assert.match(accountingGlossaryByKey.creditSale.explanation,/آجل/)
- assert.match(accountingGlossaryByKey.stockValue.explanation,/ليست/)
+ assert.match(accountingGlossaryByKey.stockValue.explanation,/لا تُعتبر/)
 })
