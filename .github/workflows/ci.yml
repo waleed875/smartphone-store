@@ -77,6 +77,23 @@ jobs:
               assert all(n >= 0 for n in tables.values())
               print('Inspection mirror tables verified:', len(tables))
           PY
+      - name: Validate typed SQLite stage and linked catalog inventory from actual PostgreSQL
+        run: |
+          set -euo pipefail
+          python3 experimental/sqlite/typed_stage.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --output /tmp/smartphone-store-typed-staging.sqlite3
+          python3 experimental/sqlite/typed_stage.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --verify /tmp/smartphone-store-typed-staging.sqlite3
+          python3 experimental/sqlite/catalog_inventory_projection.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --stage /tmp/smartphone-store-typed-staging.sqlite3 \
+            --output /tmp/smartphone-store-inventory-projection.sqlite3
+          python3 experimental/sqlite/catalog_inventory_projection.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --stage /tmp/smartphone-store-typed-staging.sqlite3 \
+            --verify /tmp/smartphone-store-inventory-projection.sqlite3
       - name: Compare PostgreSQL and SQLite profit reports in Java
         working-directory: backend
         env:
