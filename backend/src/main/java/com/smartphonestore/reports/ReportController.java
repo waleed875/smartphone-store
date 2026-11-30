@@ -23,6 +23,15 @@ public class ReportController {
                                     @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to,
                                     Authentication auth){return service.snapshot(from,to,has(auth,"REPORT_PROFIT_VIEW"));}
 
+    @GetMapping("/sales-trend")
+    @PreAuthorize("hasAuthority('REPORT_VIEW')")
+    public List<SalesTrendPoint> salesTrend(
+            @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue="UTC") String zone){
+        return service.salesTrend(from,to,zone);
+    }
+
     @GetMapping("/sales")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")
     public List<SalesByCurrency> sales(@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
