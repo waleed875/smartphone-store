@@ -20,7 +20,7 @@ public final class SalesAftercareDtos {
     public record CustomerPaymentRequest(@NotNull UUID paymentMethodId,@NotBlank @Pattern(regexp="[A-Z]{3}") String currency,@NotNull @DecimalMin("0.0001") BigDecimal amount,@Size(max=160) String reference,@Size(max=1000) String notes){}
     public record CustomerPaymentResult(UUID id,String paymentNumber,UUID customerId,String currency,String amount,String paymentMethod,Instant paidAt){}
 
-    public record SaleReturnLineInput(@NotNull UUID saleItemId,@Min(1) int quantity,List<UUID> serialItemIds){ public SaleReturnLineInput{serialItemIds=serialItemIds==null?List.of():List.copyOf(serialItemIds);} }
-    public record SaleReturnRequest(@NotNull Boolean refundToReceivable,UUID refundMethodId,@Size(max=1000) String notes,@NotEmpty @Size(max=100) List<@Valid SaleReturnLineInput> lines){}
+    public record SaleReturnLineInput(@NotNull UUID saleItemId,@Min(1) @Max(1000000) int quantity,List<@NotNull UUID> serialItemIds){ public SaleReturnLineInput{serialItemIds=serialItemIds==null?List.of():List.copyOf(serialItemIds);} }
+    public record SaleReturnRequest(@NotNull Boolean refundToReceivable,UUID refundMethodId,@Size(max=1000) String notes,@NotEmpty @Size(max=100) List<@NotNull @Valid SaleReturnLineInput> lines){}
     public record SaleReturnResult(UUID id,String returnNumber,UUID saleId,String total,String costTotal,String status,Instant returnedAt){}
 }
