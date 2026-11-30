@@ -18,6 +18,22 @@ import static com.smartphonestore.inventory.InventoryDtos.*;
 public class InventoryService {
     private final JdbcTemplate db; private final AuditService audit;
     public InventoryService(JdbcTemplate db,AuditService audit) {this.db=db;this.audit=audit;}
+    /** Physical inspection changes sale eligibility, not stock or financial postings. */
+    @Transactional
+    public void releaseAfterInspection(UUID serialId, SerialInspectionRequest request, AuthenticatedUser actor) {
+        if(request==null || !Boolean.TRUE.equals(request.inspectionPassed()))
+            throw DomainErrors.invalid("INSPECTION_CONFIRMATION_REQUIRED");
+        String note=request.note()==null?"":request.note().strip();
+        if(note.length()<10 || note.length()>500)
+            throw DomainErrors.invalid("INSPECTION_NOTE_REQUIRED");
+        var rows=db.queryForList("SELECT status FROM inventory_serial_items WHERE id=? FOR UPDATE",serialId);
+        if(rows.isEmpty())throw DomainErrors.notFound();
+        if(!"RETURNED_PENDING_INSPECTION".equals(rows.getFirst().get("status")))
+            throw DomainErrors.conflict("SERIAL_NOT_PENDING_INSPECTION");
+        db.update("UPDATE inventory_serial_items SET status='AVAILABLE',version=version+1 WHERE id=?",serialId);
+        audit.log(actor.id(),"SERIAL_INSPECTION_RELEASE","INVENTORY_SERIAL_ITEM",serialId.toString(),
+            "RETURNED_PENDING_INSPECTION","AVAILABLE;inspectionNote="+note,null);
+    }
     private record Device(String imei1,String imei2,String serial,BigDecimal cost) {}
     private List<Device> devices(OpeningRequest req) {
         List<Device> result=new ArrayList<>(); Set<String> seen=new HashSet<>();
@@ -102,8 +118,10 @@ public class InventoryService {
         page(page,size,q);String term=InventoryRules.normalizeDigits(q);
         String from=" FROM stock_balances sb JOIN product_variants v ON v.id=sb.variant_id JOIN products p ON p.id=v.product_id JOIN warehouses w ON w.id=sb.warehouse_id WHERE position(lower(?) in lower(p.name||' '||v.name||' '||v.sku))>0";
         Long n=db.queryForObject("SELECT count(*)"+from,Long.class,term);
-        List<Balance> rows=db.query("SELECT sb.variant_id,sb.warehouse_id,p.name AS product_name,v.name AS variant_name,v.sku,p.tracking,w.name AS warehouse_name,sb.quantity,v.reorder_level,"+(cost?"sb.average_cost":"NULL::numeric")+" AS average_cost"+from+" ORDER BY p.name,v.name,w.name,sb.variant_id,sb.warehouse_id LIMIT ? OFFSET ?",
-          (s,i)->new Balance(s.getObject(1,UUID.class),s.getObject(2,UUID.class),s.getString(3),s.getString(4),s.getString(5),s.getString(6),s.getString(7),s.getInt(8),s.getInt(9),s.getBigDecimal(10)==null?null:s.getBigDecimal(10).toPlainString()),term,size,page*size);
+        List<Balance> rows=db.query("SELECT sb.variant_id,sb.warehouse_id,p.name AS product_name,v.name AS variant_name,v.sku,p.tracking,w.name AS warehouse_name,sb.quantity,v.reorder_level,"+(cost?"sb.average_cost":"NULL::numeric")+" AS average_cost, "+
+            "CASE WHEN p.tracking='SERIALIZED' THEN (SELECT count(*) FROM inventory_serial_items si WHERE si.variant_id=sb.variant_id AND si.warehouse_id=sb.warehouse_id AND si.status='AVAILABLE') ELSE sb.quantity END AS sellable_quantity, "+
+            "CASE WHEN p.tracking='SERIALIZED' THEN (SELECT count(*) FROM inventory_serial_items si WHERE si.variant_id=sb.variant_id AND si.warehouse_id=sb.warehouse_id AND si.status='RETURNED_PENDING_INSPECTION') ELSE 0 END AS pending_quantity"+from+" ORDER BY p.name,v.name,w.name,sb.variant_id,sb.warehouse_id LIMIT ? OFFSET ?",
+          (s,i)->new Balance(s.getObject(1,UUID.class),s.getObject(2,UUID.class),s.getString(3),s.getString(4),s.getString(5),s.getString(6),s.getString(7),s.getInt(8),s.getInt(9),s.getBigDecimal(10)==null?null:s.getBigDecimal(10).toPlainString(),Math.toIntExact(s.getLong(11)),Math.toIntExact(s.getLong(12))),term,size,page*size);
         return new Page<>(rows,n==null?0:n,page,size);
     }
     public Page<SerialItem> serials(String q,int page,int size,boolean cost) {
@@ -129,7 +147,14 @@ public class InventoryService {
     public Summary summary(boolean cost) {
         long products=db.queryForObject("SELECT count(*) FROM products",Long.class);
         long variants=db.queryForObject("SELECT count(*) FROM product_variants",Long.class);
-        long pieces=db.queryForObject("SELECT coalesce(sum(quantity),0) FROM stock_balances",Long.class);
+        long pieces=db.queryForObject("""
+            SELECT coalesce(sum(CASE WHEN p.tracking='SERIALIZED'
+                THEN (SELECT count(*) FROM inventory_serial_items si
+                      WHERE si.variant_id=sb.variant_id AND si.warehouse_id=sb.warehouse_id AND si.status='AVAILABLE')
+                ELSE sb.quantity END),0)
+            FROM stock_balances sb JOIN product_variants v ON v.id=sb.variant_id
+            JOIN products p ON p.id=v.product_id
+            """,Long.class);
         long serials=db.queryForObject("SELECT count(*) FROM inventory_serial_items WHERE status='AVAILABLE'",Long.class);
         long low=db.queryForObject("SELECT count(*) FROM product_variants v WHERE v.active AND coalesce((SELECT sum(quantity) FROM stock_balances WHERE variant_id=v.id),0)<=v.reorder_level",Long.class);
         // Exact inventory valuation includes serialized actual costs through stock_balances.total_cost;
