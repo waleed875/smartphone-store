@@ -9,6 +9,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.DateTimeException;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +39,35 @@ public class ReportService {
             SELECT c.currency,coalesce(s.invoices,0),coalesce(s.sales,0),coalesce(r.returns,0),coalesce(s.sales,0)-coalesce(r.returns,0),coalesce(s.paid,0),coalesce(s.receivables,0)
             FROM c LEFT JOIN s USING(currency) LEFT JOIN r USING(currency) ORDER BY c.currency
             """,(rs,n)->new SalesByCurrency(rs.getString(1),rs.getLong(2),p(rs.getBigDecimal(3)),p(rs.getBigDecimal(4)),p(rs.getBigDecimal(5)),p(rs.getBigDecimal(6)),p(rs.getBigDecimal(7))),a,b,a,b);
+    }
+
+    /**
+     * Currency-separated local-day net-sales points for the live dashboard.
+     * Returns are recognized on their own return date, not the invoice date.
+     * Dates are grouped in the store viewer's chosen IANA timezone.
+     */
+    public List<SalesTrendPoint> salesTrend(Instant from,Instant to,String timezone){
+        range(from,to);
+        if(from.plus(32,ChronoUnit.DAYS).isBefore(to))
+            throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_TREND_RANGE","لا يمكن عرض أكثر من 32 يوماً دفعة واحدة.");
+        final ZoneId zone;
+        try{zone=ZoneId.of(timezone);}
+        catch(DateTimeException | NullPointerException ex){
+            throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_REPORT_TIMEZONE","المنطقة الزمنية غير صحيحة.");
+        }
+        Timestamp a=Timestamp.from(from),b=Timestamp.from(to);
+        return db.query("""
+            WITH movements AS (
+                SELECT currency,CAST(completed_at AT TIME ZONE ? AS DATE) local_day,total amount
+                FROM sales WHERE completed_at>=? AND completed_at<?
+                UNION ALL
+                SELECT currency,CAST(returned_at AT TIME ZONE ? AS DATE) local_day,-total amount
+                FROM sale_returns WHERE returned_at>=? AND returned_at<?
+            )
+            SELECT currency,local_day,sum(amount) net_sales
+            FROM movements GROUP BY currency,local_day ORDER BY currency,local_day
+            """,(rs,n)->new SalesTrendPoint(rs.getString(1),rs.getDate(2).toLocalDate(),
+                    p(rs.getBigDecimal(3))),zone.getId(),a,b,zone.getId(),a,b);
     }
 
     // Period based: sales are recognised on completion, returns on return date,
