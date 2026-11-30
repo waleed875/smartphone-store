@@ -6,12 +6,12 @@ import { s } from '../features/sales/ar'
 import { f } from '../features/finance/ar'
 import { t } from '../i18n/ar'
 
-export type View='home'|'pos'|'sales'|'customers'|'warranty'|'products'|'inventory'|'serials'|'movements'|'masters'|'suppliers'|'purchase-drafts'|'cash'|'expenses'|'accounting'|'reports'|'admin'|'settings'
+export type View='home'|'pos'|'sales'|'customers'|'warranty'|'products'|'inventory'|'serials'|'movements'|'masters'|'suppliers'|'purchase-drafts'|'cash'|'expenses'|'accounting'|'reports'|'admin'|'settings'|'help'
 type NavItem={key:View;title:string}
 type NavGroup={title:string;items:NavItem[]}
 
 const groups:NavGroup[]=[
- {title:'الرئيسية',items:[{key:'home',title:t.home}]},
+ {title:'الرئيسية',items:[{key:'home',title:t.home},{key:'help',title:'دليل الموظف'}]},
  {title:'البيع والعملاء',items:[{key:'pos',title:s.pos},{key:'sales',title:s.sales},{key:'customers',title:s.customers},{key:'warranty',title:'الضمان والصيانة'}]},
  {title:'المنتجات والمخزون',items:[{key:'products',title:t.products},{key:'inventory',title:t.inventory},{key:'serials',title:t.serials},{key:'movements',title:t.movements},{key:'masters',title:t.masters}]},
  {title:'المشتريات',items:[{key:'purchase-drafts',title:p.purchases},{key:'suppliers',title:p.suppliers}]},
@@ -22,6 +22,7 @@ const groups:NavGroup[]=[
 // Lightweight built-in line icons: no icon font, icon package or network dependency.
 const glyph:Record<View,string>={
  home:'M3 10.5 12 3l9 7.5M5 9.5V21h14V9.5M9 21v-7h6v7',
+ help:'M4 5a7 7 0 0 1 8 0 7 7 0 0 1 8 0v15a7 7 0 0 0-8 0 7 7 0 0 0-8 0V5ZM12 5v15M6 9h4M14 9h4M6 13h4M14 13h4',
  pos:'M3 5h18v14H3zM3 9h18M7 15h4M16 15h2',
  sales:'M3 5h2l2 10h11l3-7H6M9 20h.01M18 20h.01',
  customers:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
@@ -61,7 +62,7 @@ export function AppShell({user,onLogout,view,onView,children}:{user:UserProfile;
   if(key==='purchase-drafts')return has('PURCHASE_VIEW')&&has('PRODUCT_VIEW_COST')
   if(key==='admin')return has('USER_MANAGE')||has('ROLE_VIEW')
   if(key==='settings')return has('SETTINGS_MANAGE')
-  return key==='home'||(key==='products'||key==='masters'?has('PRODUCT_VIEW'):has('INVENTORY_VIEW'))
+  return key==='home'||key==='help'||(key==='products'||key==='masters'?has('PRODUCT_VIEW'):has('INVENTORY_VIEW'))
  }
  const allowedGroups=groups.map(g=>({...g,items:g.items.filter(x=>isAllowed(x.key))})).filter(g=>g.items.length)
  const allowedItems=allowedGroups.flatMap(g=>g.items)
