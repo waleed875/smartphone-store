@@ -25,7 +25,7 @@ test('debit and credit are explained as accounting directions, not synonyms for 
 test('employee explanation distinguishes revenue, profit and cash collections',()=>{
  assert.match(accountingGlossaryByKey.netSales.explanation,/مرتجعات/)
  assert.match(accountingGlossaryByKey.grossProfit.explanation,/تكلفة/)
- assert.match(accountingGlossaryByKey.profitAfterExpenses.explanation,/المسجلة/)
+ assert.match(accountingGlossaryByKey.profitAfterExpenses.explanation,/سُجلت/)
  assert.match(accountingGlossaryByKey.collection.explanation,/لا يزيد إيراد البيع/)
  assert.match(accountingGlossaryByKey.cash.explanation,/لا يساوي الربح/)
 })
