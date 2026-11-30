@@ -93,6 +93,10 @@ public class SalesAftercareService {
             prepared.add(new ReturnPrepared(li.saleItemId(),(UUID)r.get("variant_id"),tracking,li.quantity(),amount,cost,serials));total=total.add(amount);costTotal=costTotal.add(cost);
         }
         total=total.setScale(4,RoundingMode.HALF_UP);costTotal=costTotal.setScale(4,RoundingMode.HALF_UP);if(total.signum()<=0)throw invalid("EMPTY_RETURN");
+        // Collections already take this exact customer/currency advisory lock.
+        // Returns must share it: two refunds on different invoices must not
+        // both consume the same remaining receivable at the same time.
+        if(customer!=null)lockKey(db,"customer-balance-"+currency,customer);
         BigDecimal receivable=customer==null?BigDecimal.ZERO:currentBalance(customer,currency);
         if(originalCredit.signum()>0&&receivable.signum()>0&&!Boolean.TRUE.equals(in.refundToReceivable()))throw conflict("OUTSTANDING_RECEIVABLE_REQUIRES_CREDIT_RETURN");
         if(Boolean.TRUE.equals(in.refundToReceivable())&&total.compareTo(receivable)>0)throw conflict("RETURN_EXCEEDS_RECEIVABLE");
