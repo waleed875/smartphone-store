@@ -36,7 +36,7 @@ function PreviewSurface({view}:{view:View}){if(view==='home')return <PreviewExec
 function PreviewExecutive(){
  const invoices=[['S26-10458','نقدي','4,299.00','مكتملة'],['S26-10457','بطاقة','3,799.00','مكتملة'],['S26-10456','آجل','6,249.00','مستحقة'],['S26-10455','نقدي','2,599.00','مكتملة']]
  const figures=[['مبيعات اليوم','82,450.00','ر.س'],['الربح بعد المصروفات','28,930.00','ر.س'],['ذمم العملاء','117,600.00','ر.س'],['تنبيهات المخزون','12','صنفًا']]
- const days=[['السبت',33],['الأحد',48],['الاثنين',40],['الثلاثاء',70],['الأربعاء',54],['الخميس',88],['الجمعة',66]]
+ const days:[string,number][]=[['السبت',33],['الأحد',48],['الاثنين',40],['الثلاثاء',70],['الأربعاء',54],['الخميس',88],['الجمعة',66]]
  return <section className="preview-executive">
   <header className="preview-executive-heading"><div><p className="eyebrow">✦ اللوحة التنفيذية · تصميم فاخر</p><h1>نظرة عامة على المتجر</h1><p>المبيعات والأرباح والمخزون في مكان واحد</p></div><span className="preview-demo-badge">معاينة تصميم · بيانات تجريبية</span></header>
   <div className="preview-kpi-grid">{figures.map(([label,value,currency],i)=><article key={label} className={`preview-kpi preview-kpi-${i}`}><span>{label}</span><div><strong><bdi>{value}</bdi></strong><small>{currency}</small></div><p>{i===3?'أصناف تحتاج متابعة':i===1?'بعد المصروفات المسجلة':'عرض توضيحي للتصميم'}</p></article>)}</div>
