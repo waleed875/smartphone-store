@@ -308,3 +308,35 @@ body,#root{background:var(--bg);min-height:100vh}
 .luxe-weekly-card .luxe-weekly-fill:focus-visible{outline:2px solid #f3c785}
 @media(max-width:520px){.luxe-weekly-grid{grid-template-columns:1fr}.luxe-weekly-card{padding-inline:10px}.luxe-weekly-bars{gap:4px}.luxe-weekly-day>span{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.luxe-weekly-fill{transition:none}}
+
+/* Purchasing, returns, serialized devices and cash-register forms. */
+.luxe-shell .purchasing{max-width:1540px}
+.luxe-shell .purchase-heading p{color:#acbbd0}
+.luxe-shell .purchase-toolbar input,.luxe-shell .purchase-toolbar select{color:#eef2fa;background:#1b2c47;border-color:#435575}
+.luxe-shell .purchase-table{background:#15243c;border-color:#394f6b}
+.luxe-shell .purchase-table th{background:#243650;color:#b9cbe1}
+.luxe-shell .purchase-table td{border-color:#32435f}
+.luxe-shell .purchase-grid small,.luxe-shell .purchase-table small,.luxe-shell .purchase-line-title small,.luxe-shell .purchase-results small{color:#aebdd3}
+.luxe-shell .purchase-notice{background:#243755;border:1px solid #4d6687;color:#c5d8f5}
+.luxe-shell .purchase-blank{background:#192b46;border-color:#4c6283;color:#b7c7df}
+.luxe-shell .purchase-badge{color:#81e7c1;background:#255247;border:1px solid #3d7667}
+.luxe-shell .purchase-badge.muted{color:#bbcbe0;background:#30425f;border-color:#536885}
+.luxe-shell .purchase-form input:not([type=checkbox]),.luxe-shell .purchase-form select,.luxe-shell .purchase-form textarea{background:#1b2c47;color:#eff2fa;border-color:#435575}
+.luxe-shell .purchase-form button,.luxe-shell .purchasing button{background:#213550;color:#eaf0fa;border:1px solid #425675}
+.luxe-shell .purchase-form button:hover:not(:disabled),.luxe-shell .purchasing button:hover:not(:disabled){background:#314b6e;border-color:#6c85a8}
+.luxe-shell .purchase-form button.primary,.luxe-shell .purchasing button.primary{background:linear-gradient(125deg,#e9c487,#be9352);border-color:#e7c483;color:#142238}
+.luxe-shell .purchase-form button.primary:hover:not(:disabled),.luxe-shell .purchasing button.primary:hover:not(:disabled){background:linear-gradient(125deg,#f4dba7,#cb9f60);border-color:#ffde9d;color:#13213b}
+.luxe-shell .purchase-form button.purchase-danger{color:#ffbdc6;background:#482c3d;border-color:#885569}
+.luxe-shell .purchase-success{color:#78dfb1}
+.luxe-shell .purchase-results{border-color:#3e5372;background:#1a2b45}
+.luxe-shell .purchase-results button{border-color:#3b4d69;background:#192a45;color:#e7edf7}
+.luxe-shell .purchase-results button:hover:not(:disabled){background:#2c4466}
+.luxe-shell .purchase-lines article{border-color:#455675;background:#1c2c46}
+.luxe-shell .purchase-totals{background:linear-gradient(130deg,#24334a,#1c2c46);border:1px solid #756348;color:#e6e9f1}
+.luxe-shell .purchase-totals>strong{border-color:#716244;color:#ffe0a6}
+.luxe-shell .return-panel{border-color:#465a78;background:#1c2c46}
+.luxe-shell .return-line{border-color:#3c4d69}
+/* Paper receipts intentionally remain light regardless of application theme. */
+.luxe-shell .receipt-80mm,.luxe-shell .receipt-80mm table,.luxe-shell .receipt-80mm th,.luxe-shell .receipt-80mm td{background:#fff;color:#111}
+.luxe-shell .receipt-80mm .purchase-totals{background:#fff;color:#111;border:0}
+.luxe-shell .receipt-80mm .purchase-totals>strong{color:#111;border-color:#bbb}
