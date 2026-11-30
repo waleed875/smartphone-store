@@ -56,6 +56,39 @@ class SaleIntegrationTest {
            db.queryForObject("SELECT total FROM sales WHERE id=?",BigDecimal.class,first.id())));
     }
 
+    @Test void verySmallAccessoryKeepsPositiveNetValueWhenDiscountRoundsTowardLastLine(){
+        var fixture=quantity(1,"0.0001","0");
+        String tag=UUID.randomUUID().toString();
+        var product=catalog.createProduct(
+            new ProductRequest("Accessory "+tag,null,null,Tracking.QUANTITY),actor);
+        var tiny=catalog.createVariant(product.id(),
+            new VariantRequest("Default","ACC-"+tag,new BigDecimal("0.0002"),
+                BigDecimal.ZERO,0),actor);
+        inventory.open(UUID.randomUUID(),new OpeningRequest(
+            tiny.id(),fixture.warehouse(),1,new BigDecimal("0.0001"),"Opening",List.of()),actor);
+        var sale=sales.complete(UUID.randomUUID(),new SaleRequest(
+            fixture.warehouse(),null,"USD",new BigDecimal("0.0035"),"",
+            List.of(
+                new SaleLineInput(fixture.variant().id(),1,new BigDecimal("0.0044"),List.of()),
+                new SaleLineInput(tiny.id(),1,new BigDecimal("0.0002"),List.of())
+            ),List.of(new SalePaymentInput(cash,new BigDecimal("0.0011"),""))),actor);
+        assertEquals("0.0011",sale.total());
+        var amounts=db.queryForList("""
+           SELECT discount_share,net_total FROM sale_items WHERE sale_id=? ORDER BY line_number
+           """,sale.id());
+        assertEquals(0,new BigDecimal("0.0034").compareTo(
+            (BigDecimal)amounts.get(0).get("discount_share")));
+        assertEquals(0,new BigDecimal("0.0001").compareTo(
+            (BigDecimal)amounts.get(1).get("discount_share")));
+        assertEquals(0,new BigDecimal("0.0001").compareTo(
+            (BigDecimal)amounts.get(1).get("net_total")));
+        assertEquals(0,db.queryForObject("""
+           SELECT coalesce(sum(l.debit-l.credit),0)
+           FROM journal_entries j JOIN journal_entry_lines l ON l.entry_id=j.id
+           WHERE j.source_type='SALE' AND j.source_id=?
+           """,BigDecimal.class,sale.id()).signum());
+    }
+
     @Test void mixedSkuSaleSplitsMultiLineDiscountWithoutCreatingOrLosingMoney(){
         var fixture=quantity(5,"1","0");
         String tag=UUID.randomUUID().toString();
