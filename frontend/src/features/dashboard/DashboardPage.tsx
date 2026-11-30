@@ -20,7 +20,7 @@ export function DashboardPage({userName,onView,...abilities}:{userName:string;on
  const today=new Intl.DateTimeFormat('ar-u-nu-latn',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(new Date())
  return <section className="dashboard-v2">
   <div className="dashboard-hero">
-   <div><p className="eyebrow">لوحة التشغيل اليومية</p><h1>مرحبًا، {userName}</h1><p>ملخص المتجر ليوم {today}</p></div>
+   <div><p className="eyebrow">✦ نظرة تنفيذية مباشرة</p><h1>مرحبًا، {userName}</h1><p>لوحة إدارة المتجر · {today}</p><span className="dashboard-live-caption"><span aria-hidden="true" className="luxe-status-dot"/> بيانات مباشرة من سجلات المتجر</span></div>
    <div className="dashboard-actions">
     {abilities.canSell&&<button className="primary" onClick={()=>onView('pos')}>+ بيع جديد</button>}
     {abilities.canSales&&<button onClick={()=>onView('sales')}>المبيعات</button>}
@@ -56,6 +56,7 @@ function DailySnapshot({data,onView,canProfit}:{data:Snapshot;onView:(v:View)=>v
    {canProfit?<ProfitCard/>:<MetricCard label="المصروفات اليوم" values={expenses}/>} 
    <MetricCard label="ذمم العملاء الحالية" values={receivables}/>
   </section>
+  {data.sales.length>0&&<DailySalesVisual data={data.sales} onView={onView}/>}
   <section className="dashboard-section">
    <div className="dashboard-section-head"><div><p className="eyebrow">المتابعة</p><h2>يحتاج انتباهك</h2></div><button onClick={()=>onView('reports')}>عرض التقارير</button></div>
    <div className="attention-grid">
@@ -66,6 +67,21 @@ function DailySnapshot({data,onView,canProfit}:{data:Snapshot;onView:(v:View)=>v
    </div>
   </section>
  </>
+}
+
+/** Bar lengths are visual only; amounts are read from the real report snapshot. */
+function DailySalesVisual({data,onView}:{data:Sales[];onView:(view:View)=>void}){
+ return <section className="dashboard-section luxe-sales-chart">
+  <div className="dashboard-section-head"><div><p className="eyebrow">المبيعات · اليوم</p><h2>مقارنة المبيعات والمرتجعات حسب العملة</h2><p className="muted">كل عملة مستقلة. تمثل الأشرطة إجمالي المبيعات والمرتجعات وصافي المبيعات لليوم فقط.</p></div><button type="button" onClick={()=>onView('reports')}>فتح التقرير التفصيلي</button></div>
+  <div className="luxe-chart-grid">{data.map(row=>{
+   const values=[Number(row.grossSales),Number(row.returns),Number(row.netSales)]
+   const max=Math.max(1,...values.filter(Number.isFinite).map(Math.abs))
+   const bars=[{name:'المبيعات',value:row.grossSales,number:values[0],color:'gross'},{name:'المرتجعات',value:row.returns,number:values[1],color:'returns'},{name:'الصافي',value:row.netSales,number:values[2],color:'net'}]
+   return <article className="luxe-chart-card" key={row.currency}><div className="luxe-chart-title"><strong><bdi>{row.currency}</bdi></strong><span>{row.invoices} فاتورة</span></div>
+    <div className="luxe-chart-bars">{bars.map(bar=><div className="luxe-chart-item" key={bar.name}><div className="luxe-chart-label"><span>{bar.name}</span><strong><Money value={bar.value}/> <bdi>{row.currency}</bdi></strong></div><div className="luxe-chart-track" aria-hidden="true"><div className={`luxe-chart-fill ${bar.color}`} style={{width:`${Number.isFinite(bar.number)?Math.min(100,Math.abs(bar.number)/max*100):0}%`}}/></div></div>)}</div>
+   </article>
+  })}</div>
+ </section>
 }
 
 function ProfitCard(){const profit=useResource<Profit[]>(`/reports/profit?${dayRange()}`);const values=(profit.data??[]).map(x=>[x.currency,Number(x.profitAfterExpenses)||0] as [string,number]);return <article className="metric-card accent"><span>الربح بعد المصروفات اليوم</span>{profit.loading?<strong>--</strong>:<CurrencyValues values={values}/>}<small>{profit.error?'تعذر تحميل الربح':'الإيراد ناقص تكلفة البضاعة والمصروفات المسجلة'}</small></article>}
