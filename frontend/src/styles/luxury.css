@@ -340,3 +340,39 @@ body,#root{background:var(--bg);min-height:100vh}
 .luxe-shell .receipt-80mm,.luxe-shell .receipt-80mm table,.luxe-shell .receipt-80mm th,.luxe-shell .receipt-80mm td{background:#fff;color:#111}
 .luxe-shell .receipt-80mm .purchase-totals{background:#fff;color:#111;border:0}
 .luxe-shell .receipt-80mm .purchase-totals>strong{color:#111;border-color:#bbb}
+
+/* Accounting explanations: deliberately novice-friendly, keyboard accessible and RTL. */
+.accounting-term-label{display:inline-flex;gap:5px;align-items:center;vertical-align:middle;flex-wrap:wrap}
+.accounting-help{position:relative;display:inline-flex;align-items:center;vertical-align:middle}
+.luxe-shell button.accounting-help-trigger,
+button.accounting-help-trigger{width:22px;height:22px;min-height:22px;min-width:22px;padding:0!important;border:1px solid #827453!important;border-radius:50%!important;background:#e2c28d21!important;color:#eed09d!important;display:inline-grid;place-items:center;font-size:12px!important;font-weight:900;line-height:1;cursor:pointer}
+button.accounting-help-trigger:hover,button.accounting-help-trigger[aria-expanded=true]{background:#c49b52!important;color:#16253c!important}
+button.accounting-help-trigger:focus-visible,button.accounting-help-close:focus-visible{outline:3px solid #e6c788;outline-offset:3px}
+.accounting-help-popover{position:absolute;z-index:100;right:0;inset-inline-start:auto;top:calc(100% + 8px);width:min(330px,85vw);min-width:250px;white-space:normal;text-align:right;direction:rtl;display:grid;gap:9px;padding:17px;border-radius:14px;background:#233653!important;color:#eff3fa!important;border:1px solid #c5a36b;box-shadow:0 20px 48px #020816a6;font-size:12px;font-weight:500;line-height:1.8}
+.accounting-help-popover strong{color:#f4d79e;font-size:14px}
+.accounting-help-popover>span{display:block;color:#e5ebf7}
+.accounting-help-popover small{display:block;color:#c0d1e6;font-size:11px;line-height:1.8}
+.accounting-help-popover small b{color:#e9c68d}
+.luxe-shell button.accounting-help-close,button.accounting-help-close{justify-self:start;border:1px solid #7486a2;border-radius:8px;background:#344967;color:#fff;padding:5px 12px;font-size:11px}
+.accounting-guide{border:1px solid #62738f;border-radius:20px;background:linear-gradient(145deg,#182b47,#15243a);padding:24px;box-shadow:0 14px 34px #02091235;margin:16px 0 20px}
+.accounting-guide-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.accounting-guide-heading h2{color:#f3ead9;font-size:clamp(19px,2vw,24px);margin:4px 0 8px}
+.accounting-guide-heading p:not(.eyebrow){color:#c0cee1;font-size:12px;margin:0}
+.accounting-guide-heading button{border:1px solid #ab9368;color:#fae0b0;background:#413b38;padding:10px 15px;border-radius:11px;white-space:nowrap}
+.accounting-guide-essential{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0}
+.accounting-guide-essential article{background:#213653;border:1px solid #486182;border-radius:13px;padding:17px;display:grid;gap:10px}
+.accounting-guide-essential article:nth-child(2){border-color:#a18c61}
+.accounting-guide-essential strong{color:#f3d39a;font-size:13px;line-height:1.6}
+.accounting-guide-essential span{color:#d1deed;font-size:12px;line-height:1.8}
+.accounting-guide-filters{display:flex;flex-wrap:wrap;gap:13px;margin-bottom:18px}
+.accounting-guide-filters label{display:grid;gap:7px;color:#d0ddec;font-size:12px;font-weight:700;flex:1;min-width:200px}
+.accounting-guide-filters input,.accounting-guide-filters select{min-height:42px;border:1px solid #657694;background:#182942;color:#f0f3f9;border-radius:10px;padding:9px 12px}
+.accounting-guide-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:12px}
+.accounting-guide-term{border-radius:14px;border:1px solid #445a78;background:#1c304c;padding:17px}
+.accounting-guide-term h3{color:#f1d39a;margin:0 0 9px;font-size:15px}
+.accounting-guide-term p{font-size:12px;line-height:1.85;color:#d6e0ee;margin:0 0 12px}
+.accounting-guide-term>div{font-size:11px;line-height:1.8;border-top:1px solid #405978;padding-top:10px;color:#b7d1ea}
+.accounting-guide-term>div strong{color:#f0cc91}
+@media(max-width:1000px){.accounting-guide-essential{grid-template-columns:1fr}}
+@media(max-width:660px){.accounting-guide{padding:16px}.accounting-guide-heading{align-items:flex-start;flex-direction:column}.accounting-guide-heading button{white-space:normal}.accounting-guide-list{grid-template-columns:1fr}.accounting-help-popover{width:min(280px,80vw);min-width:230px}}
+@media print{.accounting-help-trigger,.accounting-help-popover,.accounting-guide{display:none!important}}
