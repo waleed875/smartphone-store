@@ -43,7 +43,7 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - name: Test exact financial totals in dashboard
         working-directory: frontend
-        run: node --experimental-strip-types --test tests/moneyTotals.test.mjs
+        run: node --experimental-strip-types --test tests/*.test.mjs
       - name: Typecheck and build Arabic UI
         working-directory: frontend
         run: npm run build
