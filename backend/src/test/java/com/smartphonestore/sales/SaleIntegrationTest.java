@@ -41,6 +41,21 @@ class SaleIntegrationTest {
     F serialized(){String tag=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("W "+tag),actor);var p=catalog.createProduct(new ProductRequest("Phone "+tag,null,null,Tracking.SERIALIZED),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",tag,new BigDecimal("500"),new BigDecimal("300"),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),1,null,"Opening",List.of(new SerialInput(imei(),null,"SN"+tag.substring(0,8).toUpperCase(),new BigDecimal("250")))),actor);return new F(v,w.id());}
     SaleRequest sale(F f,int qty,String price,UUID customer,List<UUID> serials,String paid){return new SaleRequest(f.warehouse,customer,"USD",BigDecimal.ZERO,"",List.of(new SaleLineInput(f.variant.id(),qty,new BigDecimal(price),serials)),new BigDecimal(paid).signum()==0?List.of():List.of(new SalePaymentInput(cash,new BigDecimal(paid),"")));}
 
+    @Test void nonexistentSkuIsRejectedAsNotFoundBeforeSaleOrJournalChanges(){
+        var fixture=quantity(2,"10","20");
+        UUID missing=UUID.randomUUID();
+        var request=new SaleRequest(fixture.warehouse(),null,"USD",BigDecimal.ZERO,"",
+            List.of(new SaleLineInput(missing,1,new BigDecimal("50"),List.of())),
+            List.of(new SalePaymentInput(cash,new BigDecimal("50"),"")));
+        var error=assertThrows(ApiException.class,
+            ()->sales.complete(UUID.randomUUID(),request,actor));
+        assertEquals("NOT_FOUND",error.getCode());
+        assertEquals(0,db.queryForObject(
+            "SELECT count(*) FROM sales WHERE warehouse_id=?",Integer.class,fixture.warehouse()));
+        assertEquals(2,db.queryForObject(
+            "SELECT quantity FROM stock_balances WHERE variant_id=?",Integer.class,fixture.variant().id()));
+    }
+
     @Test void replayingSaleKeyWithDifferentFinancialPayloadCannotPostAgain(){
         var fixture=quantity(2,"10","20");
         UUID key=UUID.randomUUID();
