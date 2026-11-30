@@ -70,6 +70,21 @@ class SalesMoneyAllocationTest {
         }
     }
 
+    @Test void malformedReturnRequestsFailBeanValidationBeforeAnyPosting(){
+        try(var factory=jakarta.validation.Validation.buildDefaultValidatorFactory()){
+            var validator=factory.getValidator();
+            var nullLine=new SalesAftercareDtos.SaleReturnRequest(true,null,"",
+                java.util.Arrays.asList((SalesAftercareDtos.SaleReturnLineInput)null));
+            assertFalse(validator.validate(nullLine).isEmpty(),
+                "Null return line must be rejected at validation boundary");
+            var huge=new SalesAftercareDtos.SaleReturnRequest(true,null,"",
+                List.of(new SalesAftercareDtos.SaleReturnLineInput(
+                    java.util.UUID.randomUUID(),1000001,List.of())));
+            assertFalse(validator.validate(huge).isEmpty(),
+                "Million-unit boundary must be enforced at input validation");
+        }
+    }
+
     @Test void impossibleOrInvalidRefundAllocationsRejectRatherThanCorruptTheLedger(){
         List<Runnable> bad=List.of(
             ()->SalesSupport.returnRevenueShare(b("1"),BigDecimal.ZERO,0,0,1),
