@@ -30,11 +30,22 @@ class SalesAftercareIntegrationTest {
  @BeforeEach void setup(){var u=users.findAll().stream().findFirst().orElseThrow();actor=new AuthenticatedUser(u.getId(),u.getUsername(),u.getDisplayName(),Set.of());cash=jdbc.queryForObject("SELECT id FROM payment_methods WHERE code='CASH'",UUID.class);}
  record F(Variant variant,UUID warehouse){}
  F qty(){String t=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("R "+t),actor);var p=catalog.createProduct(new ProductRequest("Return "+t,null,null,Tracking.QUANTITY),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",t,new BigDecimal("100"),new BigDecimal("10"),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),4,new BigDecimal("20"),"Opening",List.of()),actor);return new F(v,w.id());}
+ F tinyQuantity(){
+    String tag=UUID.randomUUID().toString();
+    var w=catalog.createName("warehouses",new NameRequest("Tiny "+tag),actor);
+    var product=catalog.createProduct(
+        new ProductRequest("Tiny "+tag,null,null,Tracking.QUANTITY),actor);
+    var variant=catalog.createVariant(product.id(),
+        new VariantRequest("Default",tag,new BigDecimal("0.0002"),BigDecimal.ZERO,0),actor);
+    inventory.open(UUID.randomUUID(),
+        new OpeningRequest(variant.id(),w.id(),4,new BigDecimal("0.0001"),"Opening",List.of()),actor);
+    return new F(variant,w.id());
+ }
  static String imei(){String base="35"+String.format("%012d",ThreadLocalRandom.current().nextLong(1_000_000_000_000L));int sum=0;for(int i=0;i<14;i++){int n=base.charAt(i)-'0';if(i%2==1){n*=2;if(n>9)n-=9;}sum+=n;}return base+(10-sum%10)%10;}
  F serial(){String t=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("S "+t),actor);var p=catalog.createProduct(new ProductRequest("Phone "+t,null,null,Tracking.SERIALIZED),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",t,new BigDecimal("500"),new BigDecimal("100"),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),1,null,"Opening",List.of(new SerialInput(imei(),null,"SN"+t.substring(0,8).toUpperCase(),new BigDecimal("250")))),actor);return new F(v,w.id());}
 
  @Test void tinyReturnsStayPositiveAndExactlyReconcileAllTheWayToLastUnit(){
-    var fixture=qty();
+    var fixture=tinyQuantity();
     var sold=sales.complete(UUID.randomUUID(),new SaleRequest(
         fixture.warehouse(),null,"USD",new BigDecimal("0.0002"),"",
         List.of(new SaleLineInput(fixture.variant().id(),3,new BigDecimal("0.0002"),List.of())),
@@ -57,7 +68,7 @@ class SalesAftercareIntegrationTest {
            """,Integer.class,item));
     }
     assertEquals(0,refunded.compareTo(new BigDecimal("0.0004")));
-    assertEquals(0,reversedCost.compareTo(new BigDecimal("15.0000")));
+    assertEquals(0,reversedCost.compareTo(new BigDecimal("0.0003")));
     assertEquals(4,jdbc.queryForObject(
         "SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",
         Integer.class,fixture.variant().id(),fixture.warehouse()));
