@@ -1,6 +1,21 @@
 package com.smartphonestore.finance;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.TestInstance;
+import com.smartphonestore.auth.AuthenticatedUser;
+import com.smartphonestore.catalog.CatalogService;
+import com.smartphonestore.inventory.InventoryService;
+import com.smartphonestore.sales.SaleService;
+import com.smartphonestore.sales.SalesAftercareService;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import static com.smartphonestore.catalog.CatalogDtos.*;
+import static com.smartphonestore.inventory.InventoryDtos.*;
+import static com.smartphonestore.sales.SaleDtos.*;
+import static com.smartphonestore.sales.SalesAftercareDtos.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * isolated CI database. These intentionally do not reuse Java business logic.
  */
 @SpringBootTest
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfEnvironmentVariable(named="TEST_DB_URL",matches=".+")
 class SalesPostingReconciliationIntegrationTest {
  @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
@@ -23,6 +39,39 @@ class SalesPostingReconciliationIntegrationTest {
   r.add("spring.datasource.password",()->System.getenv().getOrDefault("TEST_DB_PASSWORD","postgres"));
  }
  @Autowired JdbcTemplate db;
+ @Autowired CatalogService catalog;
+ @Autowired InventoryService inventory;
+ @Autowired SaleService sales;
+ @Autowired SalesAftercareService aftercare;
+
+ // Without this fixture, a ledger-wide audit can run before any other test
+ // created sales and pass vacuously against an empty database.
+ @BeforeAll void seedRealSaleAndPartialReturnForIndependentAudit(){
+    UUID actorId=UUID.randomUUID();
+    String tag=actorId.toString();
+    String username="ledger-audit-"+tag.substring(0,12);
+    db.update("INSERT INTO app_users(id,username,display_name,password_hash,active) VALUES (?,?,?,?,true)",
+        actorId,username,"Ledger Audit Actor","test-only");
+    var actor=new AuthenticatedUser(actorId,username,"Ledger Audit Actor",Set.of());
+    var warehouse=catalog.createName("warehouses",new NameRequest("Ledger "+tag),actor);
+    var product=catalog.createProduct(new ProductRequest(
+        "Ledger product "+tag,null,null,Tracking.QUANTITY),actor);
+    var variant=catalog.createVariant(product.id(),
+        new VariantRequest("Default",tag,new BigDecimal("30"),new BigDecimal("10"),0),actor);
+    inventory.open(UUID.randomUUID(),new OpeningRequest(
+        variant.id(),warehouse.id(),3,new BigDecimal("12.3456"),"Ledger opening",List.of()),actor);
+    String currency=db.queryForObject("SELECT currency FROM store_settings WHERE id=1",String.class);
+    UUID bank=db.queryForObject("SELECT id FROM payment_methods WHERE code='BANK_TRANSFER'",UUID.class);
+    var completed=sales.complete(UUID.randomUUID(),new SaleRequest(
+        warehouse.id(),null,currency,new BigDecimal("5.0000"),"",
+        List.of(new SaleLineInput(variant.id(),2,new BigDecimal("30"),List.of())),
+        List.of(new SalePaymentInput(bank,new BigDecimal("55.0000"),""))),actor);
+    UUID item=db.queryForObject(
+        "SELECT id FROM sale_items WHERE sale_id=?",UUID.class,completed.id());
+    aftercare.returnSale(completed.id(),UUID.randomUUID(),
+        new SaleReturnRequest(false,bank,"Ledger audit partial return",
+            List.of(new SaleReturnLineInput(item,1,List.of()))),actor);
+ }
 
  private void zero(String sql,String message){
   assertEquals(0,db.queryForObject(sql,Integer.class),message);
