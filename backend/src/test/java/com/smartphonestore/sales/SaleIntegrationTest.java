@@ -41,6 +41,53 @@ class SaleIntegrationTest {
     F serialized(){String tag=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("W "+tag),actor);var p=catalog.createProduct(new ProductRequest("Phone "+tag,null,null,Tracking.SERIALIZED),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",tag,new BigDecimal("500"),new BigDecimal("300"),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),1,null,"Opening",List.of(new SerialInput(imei(),null,"SN"+tag.substring(0,8).toUpperCase(),new BigDecimal("250")))),actor);return new F(v,w.id());}
     SaleRequest sale(F f,int qty,String price,UUID customer,List<UUID> serials,String paid){return new SaleRequest(f.warehouse,customer,"USD",BigDecimal.ZERO,"",List.of(new SaleLineInput(f.variant.id(),qty,new BigDecimal(price),serials)),new BigDecimal(paid).signum()==0?List.of():List.of(new SalePaymentInput(cash,new BigDecimal(paid),"")));}
 
+    @Test void mixedSkuSaleSplitsMultiLineDiscountWithoutCreatingOrLosingMoney(){
+        var fixture=quantity(5,"1","0");
+        String tag=UUID.randomUUID().toString();
+        var product2=catalog.createProduct(new ProductRequest("Line2 "+tag,null,null,Tracking.QUANTITY),actor);
+        var variant2=catalog.createVariant(product2.id(),
+            new VariantRequest("Default","SECOND-"+tag,new BigDecimal("50"),BigDecimal.ZERO,0),actor);
+        var product3=catalog.createProduct(new ProductRequest("Line3 "+tag,null,null,Tracking.QUANTITY),actor);
+        var variant3=catalog.createVariant(product3.id(),
+            new VariantRequest("Default","THIRD-"+tag,new BigDecimal("33.3333"),BigDecimal.ZERO,0),actor);
+        inventory.open(UUID.randomUUID(),new OpeningRequest(
+            variant2.id(),fixture.warehouse(),3,new BigDecimal("1.2345"),"Opening",List.of()),actor);
+        inventory.open(UUID.randomUUID(),new OpeningRequest(
+            variant3.id(),fixture.warehouse(),1,new BigDecimal("7.7777"),"Opening",List.of()),actor);
+        var request=new SaleRequest(fixture.warehouse(),null,"USD",new BigDecimal("20.0001"),"",
+            List.of(
+                new SaleLineInput(fixture.variant().id(),2,new BigDecimal("100"),List.of()),
+                new SaleLineInput(variant2.id(),3,new BigDecimal("50"),List.of()),
+                new SaleLineInput(variant3.id(),1,new BigDecimal("33.3333"),List.of())
+            ),List.of(new SalePaymentInput(cash,new BigDecimal("363.3332"),"")));
+        var sale=sales.complete(UUID.randomUUID(),request,actor);
+        assertEquals("383.3333",sale.subtotal());
+        assertEquals("20.0001",sale.discount());
+        assertEquals("363.3332",sale.total());
+        var sums=db.queryForMap("""
+            SELECT sum(gross_total) gross,sum(discount_share) discount,
+                   sum(net_total) net,sum(cost_total) cost
+            FROM sale_items WHERE sale_id=?
+            """,sale.id());
+        assertEquals(0,new BigDecimal("383.3333").compareTo((BigDecimal)sums.get("gross")));
+        assertEquals(0,new BigDecimal("20.0001").compareTo((BigDecimal)sums.get("discount")));
+        assertEquals(0,new BigDecimal("363.3332").compareTo((BigDecimal)sums.get("net")));
+        assertEquals(0,new BigDecimal("13.4812").compareTo((BigDecimal)sums.get("cost")));
+        assertEquals(3,db.queryForObject(
+            "SELECT count(*) FROM sale_items WHERE sale_id=?",Integer.class,sale.id()));
+        assertEquals(0,db.queryForObject("""
+            SELECT coalesce(sum(l.debit-l.credit),0) FROM journal_entries j
+            JOIN journal_entry_lines l ON l.entry_id=j.id
+            WHERE j.source_type='SALE' AND j.source_id=?
+            """,BigDecimal.class,sale.id()).signum());
+        assertEquals(3,db.queryForObject(
+            "SELECT quantity FROM stock_balances WHERE variant_id=?",Integer.class,fixture.variant().id()));
+        assertEquals(0,db.queryForObject(
+            "SELECT quantity FROM stock_balances WHERE variant_id=?",Integer.class,variant2.id()));
+        assertEquals(0,db.queryForObject(
+            "SELECT quantity FROM stock_balances WHERE variant_id=?",Integer.class,variant3.id()));
+    }
+
     @Test void roundingCannotHideNetUnitPriceBelowMinimum(){
         var fixture=quantity(2,"0.0001","0.0002");
         var input=new SaleRequest(fixture.warehouse(),null,"USD",new BigDecimal("0.0003"),"",
