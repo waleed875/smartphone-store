@@ -35,6 +35,7 @@ final class SalesSupport {
     static List<BigDecimal> allocateDiscount(List<DiscountLine> lines,BigDecimal discount){
         if(lines==null||lines.isEmpty()||discount==null||discount.signum()<0)
             throw invalid("INVALID_DISCOUNT_ALLOCATION");
+        discount=money(discount,true);
         BigDecimal subtotal=BigDecimal.ZERO,capacity=BigDecimal.ZERO;
         var caps=new ArrayList<BigDecimal>(lines.size());
         for(var line:lines){
@@ -64,6 +65,7 @@ final class SalesSupport {
             }
             if(share.signum()<0||share.compareTo(cap)>0)
                 throw conflict("PRICE_BELOW_MINIMUM");
+            share=share.setScale(4,RoundingMode.UNNECESSARY);
             allocated.add(share);
             remaining=remaining.subtract(share);
         }
