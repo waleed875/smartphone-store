@@ -291,3 +291,20 @@ body,#root{background:var(--bg);min-height:100vh}
 .luxe-setup button.primary{background:linear-gradient(120deg,#edd19a,#c2934f);color:#122039;border-color:#e5c382}
 .luxe-setup .error-box{background:#472a3c;color:#ffd5d8;border-color:#8a5267}
 @media(max-width:600px){.luxe-login>section:last-child{padding:16px}.luxe-login>section:last-child>div{padding:25px 20px}}
+
+/* Real 7-day net-sales trend, split by currency and rendered with native CSS. */
+.luxe-weekly-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:15px}
+.luxe-weekly-card{border:1px solid #3c5173;background:linear-gradient(125deg,#1b2c49,#17253e);border-radius:17px;padding:18px 18px 14px}
+.luxe-weekly-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:20px}
+.luxe-weekly-heading strong{font-size:17px;color:#f4d598}
+.luxe-weekly-heading small{color:#aebfda;font-size:11px}
+.luxe-weekly-bars{display:flex;gap:10px;align-items:flex-end;min-height:215px;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),#4a628134 25%);padding:10px 2px 0}
+.luxe-weekly-day{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+.luxe-weekly-column{height:140px;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.luxe-weekly-fill{display:block;height:0;background:linear-gradient(0deg,#426bbc,#83b6fa);border-radius:7px 7px 0 0;width:min(55px,75%);min-width:6px;box-shadow:0 0 24px #4b80dc20;transition:height .35s ease}
+.luxe-weekly-fill.negative{background:linear-gradient(0deg,#925744,#e4a174);box-shadow:0 0 20px #bf725b22}
+.luxe-weekly-day small{font-size:11px;color:#c0cee0;white-space:nowrap}
+.luxe-weekly-day>span{font-size:10px;color:#adbad1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.luxe-weekly-card .luxe-weekly-fill:focus-visible{outline:2px solid #f3c785}
+@media(max-width:520px){.luxe-weekly-grid{grid-template-columns:1fr}.luxe-weekly-card{padding-inline:10px}.luxe-weekly-bars{gap:4px}.luxe-weekly-day>span{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.luxe-weekly-fill{transition:none}}
