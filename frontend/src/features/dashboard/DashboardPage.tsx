@@ -1,6 +1,7 @@
 import { ErrorBox, Money, useResource } from '../../components/ui'
 import type { View } from '../../layouts/AppShell'
 import type { Summary } from '../catalog/types'
+import { hasNonZeroBalance, sumCurrencyAmounts, type CurrencyAmount } from './moneyTotals'
 
 type Sales={currency:string;invoices:number;grossSales:string;returns:string;netSales:string;paid:string;receivables:string}
 type Profit={currency:string;netRevenue:string;netCogs:string;grossProfit:string;operatingExpenses:string;profitAfterExpenses:string}
@@ -13,8 +14,6 @@ type Abilities={canInventory:boolean;canSell:boolean;canSales:boolean;canPurchas
 
 function localDate(d:Date){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`}
 function dayRange(){const d=new Date(),from=new Date(d.getFullYear(),d.getMonth(),d.getDate()),to=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);return `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`}
-function currencyTotals<T>(rows:T[],currency:(row:T)=>string,value:(row:T)=>string){const totals=new Map<string,number>();for(const row of rows)totals.set(currency(row),(totals.get(currency(row))??0)+(Number(value(row))||0));return [...totals.entries()]}
-function hasMoney(rows:[string,number][]){return rows.some(([,value])=>Math.abs(value)>0.00001)}
 
 export function DashboardPage({userName,onView,...abilities}:{userName:string;onView:(v:View)=>void}&Abilities) {
  const today=new Intl.DateTimeFormat('ar-u-nu-latn',{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(new Date())
@@ -43,12 +42,12 @@ function DailyOperations({onView,canProfit,canInventory}:{onView:(v:View)=>void;
 }
 
 function DailySnapshot({data,onView,canProfit}:{data:Snapshot;onView:(v:View)=>void;canProfit:boolean}){
- const sales=data.sales.map(x=>[x.currency,Number(x.netSales)||0] as [string,number])
+ const sales=data.sales.map(x=>[x.currency,x.netSales] as CurrencyAmount)
  const invoices=data.sales.reduce((sum,x)=>sum+x.invoices,0)
- const expenses=currencyTotals(data.expenses,x=>x.currency,x=>x.amount)
- const receivables=currencyTotals(data.receivables,x=>x.currency,x=>x.balance)
- const payables=currencyTotals(data.payables,x=>x.currency,x=>x.balance)
- const variances=data.cash.map(x=>[x.currency,Number(x.variance)||0] as [string,number])
+ const expenses=sumCurrencyAmounts(data.expenses,x=>x.currency,x=>x.amount)
+ const receivables=sumCurrencyAmounts(data.receivables,x=>x.currency,x=>x.balance)
+ const payables=sumCurrencyAmounts(data.payables,x=>x.currency,x=>x.balance)
+ const variances=sumCurrencyAmounts(data.cash,x=>x.currency,x=>x.variance)
  return <>
   <section className="dashboard-metrics">
    <MetricCard label="صافي مبيعات اليوم" values={sales}/>
@@ -62,7 +61,7 @@ function DailySnapshot({data,onView,canProfit}:{data:Snapshot;onView:(v:View)=>v
    <div className="attention-grid">
     <Attention title="ذمم العملاء" values={receivables} empty="لا توجد ذمم عملاء حالية" onClick={()=>onView('customers')}/>
     <Attention title="مستحقات الموردين" values={payables} empty="لا توجد مستحقات موردين حالية" onClick={()=>onView('suppliers')}/>
-    <Attention title="فروقات الصندوق" values={variances} empty="لا توجد فروقات صندوق اليوم" warning={hasMoney(variances)} onClick={()=>onView('cash')}/>
+    <Attention title="فروقات الصندوق" values={variances} empty="لا توجد فروقات صندوق اليوم" warning={hasNonZeroBalance(variances)} onClick={()=>onView('cash')}/>
     {canProfit&&<Attention title="مصروفات اليوم" values={expenses} empty="لا توجد مصروفات اليوم" onClick={()=>onView('expenses')}/>} 
    </div>
   </section>
@@ -84,11 +83,11 @@ function DailySalesVisual({data,onView}:{data:Sales[];onView:(view:View)=>void})
  </section>
 }
 
-function ProfitCard(){const profit=useResource<Profit[]>(`/reports/profit?${dayRange()}`);const values=(profit.data??[]).map(x=>[x.currency,Number(x.profitAfterExpenses)||0] as [string,number]);return <article className="metric-card accent"><span>الربح بعد المصروفات اليوم</span>{profit.loading?<strong>--</strong>:<CurrencyValues values={values}/>}<small>{profit.error?'تعذر تحميل الربح':'الإيراد ناقص تكلفة البضاعة والمصروفات المسجلة'}</small></article>}
+function ProfitCard(){const profit=useResource<Profit[]>(`/reports/profit?${dayRange()}`);const values=(profit.data??[]).map(x=>[x.currency,x.profitAfterExpenses] as CurrencyAmount);return <article className="metric-card accent"><span>الربح بعد المصروفات اليوم</span>{profit.loading?<strong>--</strong>:<CurrencyValues values={values}/>}<small>{profit.error?'تعذر تحميل الربح':'الإيراد ناقص تكلفة البضاعة والمصروفات المسجلة'}</small></article>}
 
 function InventoryAttention({onView}:{onView:(v:View)=>void}){const stock=useResource<Summary>('/inventory/summary');return <section className="dashboard-section inventory-glance"><div className="dashboard-section-head"><div><p className="eyebrow">المخزون</p><h2>حالة المخزون</h2></div><button onClick={()=>onView('inventory')}>فتح المخزون</button></div><ErrorBox text={stock.error}/><div className="inventory-glance-grid"><article><span>القطع المتاحة</span><strong>{stock.loading?'--':stock.data?.availablePieces??'--'}</strong></article><article className={(stock.data?.lowStockVariants??0)>0?'warning-card':''}><span>منخفض المخزون</span><strong>{stock.loading?'--':stock.data?.lowStockVariants??'--'}</strong></article><article><span>المنتجات</span><strong>{stock.loading?'--':stock.data?.products??'--'}</strong></article>{stock.data?.inventoryValue!==undefined&&<article><span>قيمة المخزون</span><strong><Money value={stock.data.inventoryValue}/></strong></article>}</div></section>}
 
 function StockOnly({onView}:{onView:(v:View)=>void}){return <InventoryAttention onView={onView}/>}
-function MetricCard({label,number,values}:{label:string;number?:number;values?:[string,number][]}){return <article className="metric-card"><span>{label}</span>{number!==undefined?<strong>{number}</strong>:<CurrencyValues values={values??[]}/>}<small>{localDate(new Date())}</small></article>}
-function CurrencyValues({values}:{values:[string,number][]}){return <div className="currency-values">{values.length?values.map(([currency,value])=><strong key={currency}><Money value={value}/> <small>{currency}</small></strong>):<strong>0</strong>}</div>}
-function Attention({title,values,empty,warning=false,onClick}:{title:string;values:[string,number][];empty:string;warning?:boolean;onClick:()=>void}){const nonZero=hasMoney(values);return <button className={`attention-card${warning?' warning-card':''}`} onClick={onClick}><span>{title}</span>{nonZero?<CurrencyValues values={values}/>:<strong className="attention-ok">✓</strong>}<small>{nonZero?'اضغط للتفاصيل':empty}</small></button>}
+function MetricCard({label,number,values}:{label:string;number?:number;values?:CurrencyAmount[]}){return <article className="metric-card"><span>{label}</span>{number!==undefined?<strong>{number}</strong>:<CurrencyValues values={values??[]}/>}<small>{localDate(new Date())}</small></article>}
+function CurrencyValues({values}:{values:CurrencyAmount[]}){return <div className="currency-values">{values.length?values.map(([currency,value])=><strong key={currency}><Money value={value}/> <small>{currency}</small></strong>):<strong>0</strong>}</div>}
+function Attention({title,values,empty,warning=false,onClick}:{title:string;values:CurrencyAmount[];empty:string;warning?:boolean;onClick:()=>void}){const nonZero=hasNonZeroBalance(values);return <button className={`attention-card${warning?' warning-card':''}`} onClick={onClick}><span>{title}</span>{nonZero?<CurrencyValues values={values}/>:<strong className="attention-ok">✓</strong>}<small>{nonZero?'اضغط للتفاصيل':empty}</small></button>}
