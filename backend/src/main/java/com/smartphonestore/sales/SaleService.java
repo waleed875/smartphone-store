@@ -52,10 +52,11 @@ public class SaleService {
         // until posting finishes, so the minimum cannot change mid-sale.
         List<DiscountLine> discountLines=new ArrayList<>();
         for(var l:request.lines()){
-            BigDecimal min=db.queryForObject(
+            var minRows=db.queryForList(
                 "SELECT minimum_price FROM product_variants WHERE id=? FOR SHARE",
-                BigDecimal.class,l.variantId());
-            if(min==null)throw missing();
+                l.variantId());
+            if(minRows.isEmpty())throw missing();
+            BigDecimal min=(BigDecimal)minRows.getFirst().get("minimum_price");
             BigDecimal gross=money(l.unitPrice(),false).multiply(BigDecimal.valueOf(l.quantity()));
             BigDecimal minimumNet=min.multiply(BigDecimal.valueOf(l.quantity()))
                 .max(BigDecimal.valueOf(l.quantity(),4));
