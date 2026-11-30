@@ -44,6 +44,29 @@ class SalesAftercareIntegrationTest {
  static String imei(){String base="35"+String.format("%012d",ThreadLocalRandom.current().nextLong(1_000_000_000_000L));int sum=0;for(int i=0;i<14;i++){int n=base.charAt(i)-'0';if(i%2==1){n*=2;if(n>9)n-=9;}sum+=n;}return base+(10-sum%10)%10;}
  F serial(){String t=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("S "+t),actor);var p=catalog.createProduct(new ProductRequest("Phone "+t,null,null,Tracking.SERIALIZED),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",t,new BigDecimal("500"),new BigDecimal("100"),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),1,null,"Opening",List.of(new SerialInput(imei(),null,"SN"+t.substring(0,8).toUpperCase(),new BigDecimal("250")))),actor);return new F(v,w.id());}
 
+ @Test void alteredReturnPayloadUsingSameKeyNeverReversesASecondTime(){
+    var fixture=qty();
+    var sale=sales.complete(UUID.randomUUID(),new SaleRequest(
+        fixture.warehouse(),null,"USD",BigDecimal.ZERO,"",
+        List.of(new SaleLineInput(fixture.variant().id(),2,new BigDecimal("50"),List.of())),
+        List.of(new SalePaymentInput(cash,new BigDecimal("100"),""))),actor);
+    UUID item=jdbc.queryForObject("SELECT id FROM sale_items WHERE sale_id=?",UUID.class,sale.id());
+    UUID key=UUID.randomUUID();
+    var original=new SaleReturnRequest(false,cash,"Original",
+        List.of(new SaleReturnLineInput(item,1,List.of())));
+    var completed=aftercare.returnSale(sale.id(),key,original,actor);
+    var altered=new SaleReturnRequest(false,cash,"Altered",
+        List.of(new SaleReturnLineInput(item,1,List.of())));
+    var error=assertThrows(ApiException.class,
+        ()->aftercare.returnSale(sale.id(),key,altered,actor));
+    assertEquals("IDEMPOTENCY_CONFLICT",error.getCode());
+    assertEquals(1,jdbc.queryForObject(
+        "SELECT count(*) FROM sale_returns WHERE idempotency_key=?",Integer.class,key));
+    assertEquals(3,jdbc.queryForObject(
+        "SELECT quantity FROM stock_balances WHERE variant_id=?",Integer.class,fixture.variant().id()));
+    assertEquals(0,new BigDecimal("50").compareTo(new BigDecimal(completed.total())));
+ }
+
  @Test void tinyReturnsStayPositiveAndExactlyReconcileAllTheWayToLastUnit(){
     var fixture=tinyQuantity();
     var sold=sales.complete(UUID.randomUUID(),new SaleRequest(
