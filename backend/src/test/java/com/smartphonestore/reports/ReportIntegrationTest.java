@@ -9,6 +9,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.math.BigDecimal;
 import java.time.temporal.ChronoUnit;
 
@@ -35,6 +38,30 @@ class ReportIntegrationTest {
         assertNotNull(snapshot.cash());
         assertNotNull(reports.profit(from,to));
         assertNotNull(reports.inventory(true));
+    }
+
+    @Test void dailyTrendReconcilesWithSalesSummaryAndReturnsByCurrency(){
+        Instant to=LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant from=to.minus(7,ChronoUnit.DAYS);
+        var summary=reports.sales(from,to);
+        var points=reports.salesTrend(from,to,"UTC");
+        var actual=new HashMap<String,BigDecimal>();
+        for(var row:points){
+            assertFalse(row.day().isBefore(LocalDate.now(ZoneOffset.UTC).minusDays(6)));
+            assertFalse(row.day().isAfter(LocalDate.now(ZoneOffset.UTC)));
+            actual.merge(row.currency(),new BigDecimal(row.netSales()),BigDecimal::add);
+        }
+        assertEquals(summary.size(),actual.size());
+        for(var row:summary){
+            assertNotNull(actual.get(row.currency()));
+            assertEquals(0,new BigDecimal(row.netSales()).compareTo(actual.get(row.currency())));
+        }
+    }
+
+    @Test void dailyTrendRejectsBadTimezonesAndOversizedPeriods(){
+        Instant now=Instant.now(),from=now.minus(1,ChronoUnit.DAYS);
+        assertThrows(ApiException.class,()->reports.salesTrend(from,now,"Invalid/Timezone"));
+        assertThrows(ApiException.class,()->reports.salesTrend(from,now.plus(40,ChronoUnit.DAYS),"UTC"));
     }
 
     @Test void profitBreakdownAndSummaryReconcileByCurrency(){
