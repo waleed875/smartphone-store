@@ -9,10 +9,17 @@ type Inventory={warehouseId:string;warehouseName:string;quantity:number;value:st
 type Party={id:string;code:string;name:string;currency:string;balance:string}
 type Expense={categoryId:string;categoryName:string;currency:string;amount:string}
 type Cash={currency:string;sessions:number;opening:string;expected:string;counted:string;variance:string}
+type TrendPoint={currency:string;day:string;netSales:string}
 type Snapshot={sales:Sales[];inventory:Inventory[];receivables:Party[];payables:Party[];expenses:Expense[];cash:Cash[]}
 type Abilities={canInventory:boolean;canSell:boolean;canSales:boolean;canPurchase:boolean;canReports:boolean;canProfit:boolean}
 
 function localDate(d:Date){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${y}-${m}-${day}`}
+function trendRange(){
+ const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6),end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
+ const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'
+ const days=Array.from({length:7},(_,i)=>localDate(new Date(now.getFullYear(),now.getMonth(),now.getDate()-6+i)))
+ return {query:`from=${encodeURIComponent(start.toISOString())}&to=${encodeURIComponent(end.toISOString())}&zone=${encodeURIComponent(zone)}`,days}
+}
 function dayRange(){const d=new Date(),from=new Date(d.getFullYear(),d.getMonth(),d.getDate()),to=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);return `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`}
 
 export function DashboardPage({userName,onView,...abilities}:{userName:string;onView:(v:View)=>void}&Abilities) {
@@ -37,6 +44,7 @@ function DailyOperations({onView,canProfit,canInventory}:{onView:(v:View)=>void;
  return <>
   <ErrorBox text={report.error}/>
   {report.loading?<div className="panel loading">جارٍ تحميل مؤشرات اليوم…</div>:report.data&&<DailySnapshot data={report.data} onView={onView} canProfit={canProfit}/>} 
+  <WeeklySalesTrend/>
   {canInventory&&<InventoryAttention onView={onView}/>} 
  </>
 }
@@ -66,6 +74,35 @@ function DailySnapshot({data,onView,canProfit}:{data:Snapshot;onView:(v:View)=>v
    </div>
   </section>
  </>
+}
+
+function WeeklySalesTrend(){
+ const {query,days}=trendRange()
+ const result=useResource<TrendPoint[]>(`/reports/sales-trend?${query}`)
+ const series=new Map<string,Map<string,string>>()
+ for(const point of result.data??[]){
+  if(!series.has(point.currency))series.set(point.currency,new Map())
+  series.get(point.currency)!.set(point.day,point.netSales)
+ }
+ return <section className="dashboard-section luxe-weekly-trend">
+  <div className="dashboard-section-head"><div><p className="eyebrow">الأداء الأسبوعي</p><h2>اتجاه صافي المبيعات · آخر 7 أيام</h2><p className="muted">الأرقام من الفواتير والمرتجعات الحقيقية، وكل عملة تُعرض على حدة.</p></div><span className="pill muted">أسبوع متجدد</span></div>
+  <ErrorBox text={result.error}/>
+  {result.loading?<p className="muted">جارٍ تحميل اتجاه المبيعات…</p>:series.size===0?<p className="muted">لا توجد مبيعات أو مرتجعات خلال الأيام السبعة الماضية.</p>:<div className="luxe-weekly-grid">{[...series.entries()].map(([currency,byDay])=>{
+   const values=days.map(day=>byDay.get(day)??'0.0000')
+   const max=Math.max(1,...values.map(v=>Math.abs(Number(v))).filter(Number.isFinite))
+   return <article className="luxe-weekly-card" key={currency}>
+    <div className="luxe-weekly-heading"><strong><bdi>{currency}</bdi></strong><small>صافي المبيعات بعد المرتجعات</small></div>
+    <div className="luxe-weekly-bars" role="group" aria-label={`صافي المبيعات الأسبوعية بعملة ${currency}`}>{days.map((day,i)=>{
+     const amount=values[i],numeric=Number(amount),height=Number.isFinite(numeric)?Math.min(100,Math.abs(numeric)/max*100):0
+     return <div className="luxe-weekly-day" key={day} title={`${day}: ${amount} ${currency}`}>
+      <div className="luxe-weekly-column"><div className={`luxe-weekly-fill${numeric<0?' negative':''}`} style={{height:`${height}%`}}/></div>
+      <small>{new Intl.DateTimeFormat('ar-u-nu-latn',{weekday:'short'}).format(new Date(`${day}T12:00:00`))}</small>
+      <span><Money value={amount}/></span>
+     </div>
+    })}</div>
+   </article>
+  })}</div>}
+ </section>
 }
 
 /** Bar lengths are visual only; amounts are read from the real report snapshot. */
