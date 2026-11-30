@@ -73,7 +73,7 @@ class SalesFinancialConcurrencyIntegrationTest {
 
  @Test void simultaneousIdenticalSaleRetriesProduceOneSaleOneJournalOneStockMovement() throws Exception {
     var f=fixture();var request=request(f);UUID key=UUID.randomUUID();
-    var ready=new CountDownLatch(2),start=new CountDownLatch(1);
+    var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
     try(var pool=Executors.newFixedThreadPool(2)) {
        var action=(java.util.concurrent.Callable<UUID>)()->{
           ready.countDown();
@@ -120,7 +120,7 @@ class SalesFinancialConcurrencyIntegrationTest {
         "SELECT id FROM sale_items WHERE sale_id=?",UUID.class,first.id());
     UUID secondItem=db.queryForObject(
         "SELECT id FROM sale_items WHERE sale_id=?",UUID.class,second.id());
-    var ready=new CountDownLatch(2),start=new CountDownLatch(1);
+    var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
     try(var pool=Executors.newFixedThreadPool(2)){
        var firstReturn=(java.util.concurrent.Callable<Object>)()->{
           ready.countDown();
@@ -163,7 +163,7 @@ class SalesFinancialConcurrencyIntegrationTest {
     UUID item=db.queryForObject("SELECT id FROM sale_items WHERE sale_id=?",UUID.class,sale.id());
     var refund=new SaleReturnRequest(false,f.payment(),"",
         List.of(new SaleReturnLineInput(item,1,List.of())));
-    var ready=new CountDownLatch(2),start=new CountDownLatch(1);
+    var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
     try(var pool=Executors.newFixedThreadPool(2)){
        var action=(java.util.concurrent.Callable<Object>)()->{
           ready.countDown();
