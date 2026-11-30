@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {ErrorBox,Pager,useResource} from '../../components/ui'
 import type {Page} from '../catalog/types'
 import {AccountingManagementPanel} from './AccountingManagementPanel'
+import { formatMoneyUnits, parseMoneyUnits } from '../dashboard/moneyTotals'
 import type {Account,Journal,JournalDetail,LedgerLine,TrialBalanceLine} from './types'
 
 type Tab='overview'|'journals'|'trial'|'ledger'|'accounts'|'management'
