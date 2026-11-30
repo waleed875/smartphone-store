@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import static com.smartphonestore.catalog.CatalogDtos.*;
+import static com.smartphonestore.sales.CustomerDtos.*;
 import static com.smartphonestore.inventory.InventoryDtos.*;
 import static com.smartphonestore.sales.SaleDtos.*;
 import static com.smartphonestore.sales.SalesAftercareDtos.*;
@@ -41,6 +42,7 @@ class SalesFinancialConcurrencyIntegrationTest {
  @Autowired InventoryService inventory;
  @Autowired SaleService sales;
  @Autowired SalesAftercareService aftercare;
+ @Autowired CustomerService customers;
  @Autowired JdbcTemplate db;
 
  private record Fixture(UUID warehouse, UUID variant, UUID payment, AuthenticatedUser actor){}
@@ -95,6 +97,64 @@ class SalesFinancialConcurrencyIntegrationTest {
        assertEquals(1,db.queryForObject(
           "SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",
           Integer.class,f.variant(),f.warehouse()));
+    }
+ }
+
+ @Test void twoInvoicesCannotConsumeOneRemainingCustomerReceivableSimultaneously() throws Exception {
+    var fixture=fixture();
+    var customer=customers.create(UUID.randomUUID(),
+        new CustomerInput("Concurrency debtor "+UUID.randomUUID(),"","","",""),fixture.actor());
+    String currency=db.queryForObject("SELECT currency FROM store_settings WHERE id=1",String.class);
+    var credit=new SaleRequest(fixture.warehouse(),customer.id(),currency,BigDecimal.ZERO,"",
+        List.of(new SaleLineInput(fixture.variant(),1,new BigDecimal("50"),List.of())),
+        List.of(new SalePaymentInput(fixture.payment(),new BigDecimal("10"),"")));
+    var first=sales.complete(UUID.randomUUID(),credit,fixture.actor());
+    var second=sales.complete(UUID.randomUUID(),credit,fixture.actor());
+    aftercare.collect(customer.id(),UUID.randomUUID(),
+        new CustomerPaymentRequest(fixture.payment(),currency,new BigDecimal("30"),"",""),
+        fixture.actor());
+    var outstanding=aftercare.balances(customer.id()).stream()
+        .filter(v->currency.equals(v.currency())).findFirst().orElseThrow();
+    assertEquals(0,new BigDecimal("50").compareTo(new BigDecimal(outstanding.balance())));
+    UUID firstItem=db.queryForObject(
+        "SELECT id FROM sale_items WHERE sale_id=?",UUID.class,first.id());
+    UUID secondItem=db.queryForObject(
+        "SELECT id FROM sale_items WHERE sale_id=?",UUID.class,second.id());
+    var ready=new CountDownLatch(2),start=new CountDownLatch(1);
+    try(var pool=Executors.newFixedThreadPool(2)){
+       var firstReturn=(java.util.concurrent.Callable<Object>)()->{
+          ready.countDown();
+          if(!start.await(20,TimeUnit.SECONDS))throw new IllegalStateException("TEST_TIMEOUT");
+          try{return aftercare.returnSale(first.id(),UUID.randomUUID(),
+              new SaleReturnRequest(true,null,"",
+                  List.of(new SaleReturnLineInput(firstItem,1,List.of()))),fixture.actor()).id();}
+          catch(ApiException error){return error.getCode();}
+       };
+       var secondReturn=(java.util.concurrent.Callable<Object>)()->{
+          ready.countDown();
+          if(!start.await(20,TimeUnit.SECONDS))throw new IllegalStateException("TEST_TIMEOUT");
+          try{return aftercare.returnSale(second.id(),UUID.randomUUID(),
+              new SaleReturnRequest(true,null,"",
+                  List.of(new SaleReturnLineInput(secondItem,1,List.of()))),fixture.actor()).id();}
+          catch(ApiException error){return error.getCode();}
+       };
+       var a=pool.submit(firstReturn);
+       var b=pool.submit(secondReturn);
+       assertTrue(ready.await(20,TimeUnit.SECONDS));
+       start.countDown();
+       Object x=a.get(30,TimeUnit.SECONDS),y=b.get(30,TimeUnit.SECONDS);
+       assertEquals(1,(x instanceof UUID?1:0)+(y instanceof UUID?1:0));
+       assertTrue("RETURN_EXCEEDS_RECEIVABLE".equals(x)||
+                  "RETURN_EXCEEDS_RECEIVABLE".equals(y));
+       var balance=aftercare.balances(customer.id()).stream()
+           .filter(v->currency.equals(v.currency())).findFirst().orElseThrow();
+       assertEquals(0,BigDecimal.ZERO.compareTo(new BigDecimal(balance.balance())));
+       assertEquals(1,db.queryForObject("""
+           SELECT count(*) FROM sale_returns WHERE sale_id IN (?,?)
+           """,Integer.class,first.id(),second.id()));
+       assertEquals(1,db.queryForObject(
+           "SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",
+           Integer.class,fixture.variant(),fixture.warehouse()));
     }
  }
 
