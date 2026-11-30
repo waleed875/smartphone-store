@@ -24,7 +24,6 @@ public class SaleService {
     private record Method(UUID id,String account){}
 
     private SaleResult result(UUID id){return db.queryForObject("SELECT id,document_number,customer_id,currency,subtotal,discount,total,paid,balance,status FROM sales WHERE id=?",(s,n)->new SaleResult(s.getObject(1,UUID.class),s.getString(2),s.getObject(3,UUID.class),s.getString(4),s.getBigDecimal(5).toPlainString(),s.getBigDecimal(6).toPlainString(),s.getBigDecimal(7).toPlainString(),s.getBigDecimal(8).toPlainString(),s.getBigDecimal(9).toPlainString(),s.getString(10)),id);}
-    private BigDecimal discountShare(BigDecimal discount,BigDecimal gross,BigDecimal subtotal,boolean last,BigDecimal allocated){return last?discount.subtract(allocated):discount.multiply(gross).divide(subtotal,4,RoundingMode.HALF_UP);}
     private String requestHash(SaleRequest r){List<String> f=new ArrayList<>(List.of(r.warehouseId().toString(),Objects.toString(r.customerId(),""),r.currency(),r.discount().toPlainString(),text(r.notes())));for(var l:r.lines()){f.add(l.variantId().toString());f.add(Integer.toString(l.quantity()));f.add(l.unitPrice().toPlainString());l.serialItemIds().forEach(x->f.add(x.toString()));}for(var p:r.payments()){f.add(p.paymentMethodId().toString());f.add(p.amount().toPlainString());f.add(text(p.reference()));}return fingerprint(f.toArray(String[]::new));}
     private void validateBase(SaleRequest r){validate(validator,r);try{Currency.getInstance(r.currency());}catch(Exception e){throw invalid("INVALID_CURRENCY");}String baseCurrency=db.queryForObject("SELECT currency FROM store_settings WHERE id=1 FOR SHARE",String.class);if(!r.currency().equals(baseCurrency))throw new ApiException(HttpStatus.CONFLICT,"SALE_CURRENCY_MUST_MATCH_STORE","عملة البيع يجب أن تطابق عملة المتجر حتى تفعيل تحويل العملات.");if(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id=?)",Boolean.class,r.warehouseId())))throw missing();Set<UUID> variants=new HashSet<>();Set<UUID> serials=new HashSet<>();for(var l:r.lines()){if(!variants.add(l.variantId()))throw invalid("DUPLICATE_SALE_VARIANT");money(l.unitPrice(),false);for(UUID id:l.serialItemIds())if(!serials.add(id))throw conflict("DUPLICATE_SERIAL_ITEM");}money(r.discount(),true);}
     private Prepared prepare(SaleLineInput input,UUID warehouse,BigDecimal share){
@@ -47,7 +46,29 @@ public class SaleService {
         BigDecimal paid=BigDecimal.ZERO;List<Method> methods=new ArrayList<>();for(var p:request.payments()){BigDecimal amount=money(p.amount(),false);paid=money(paid.add(amount),false);var m=db.queryForList("SELECT account_code,active FROM payment_methods WHERE id=? FOR SHARE",p.paymentMethodId());if(m.isEmpty())throw missing();if(!Boolean.TRUE.equals(m.getFirst().get("active")))throw conflict("INACTIVE_PAYMENT_METHOD");methods.add(new Method(p.paymentMethodId(),(String)m.getFirst().get("account_code")));}if(paid.compareTo(total)>0)throw invalid("PAYMENT_EXCEEDS_TOTAL");BigDecimal balance=total.subtract(paid);
         if(balance.signum()>0&&!Boolean.TRUE.equals(db.queryForObject("SELECT allow_credit_sales FROM store_settings WHERE id=1",Boolean.class)))throw conflict("CREDIT_SALES_DISABLED");
         if(request.customerId()!=null){var c=db.queryForList("SELECT active FROM customers WHERE id=? FOR SHARE",request.customerId());if(c.isEmpty())throw missing();if(!Boolean.TRUE.equals(c.getFirst().get("active")))throw conflict("INACTIVE_CUSTOMER");}else if(balance.signum()>0)throw invalid("CUSTOMER_REQUIRED_FOR_CREDIT");
-        List<Prepared> lines=new ArrayList<>();BigDecimal allocated=BigDecimal.ZERO,totalCost=BigDecimal.ZERO;for(int i=0;i<request.lines().size();i++){var l=request.lines().get(i);BigDecimal gross=money(l.unitPrice(),false).multiply(BigDecimal.valueOf(l.quantity()));BigDecimal share=discountShare(discount,gross,subtotal,i==request.lines().size()-1,allocated);allocated=allocated.add(share);Prepared p=prepare(l,request.warehouseId(),share);lines.add(p);totalCost=totalCost.add(p.cost());}
+        // Determine minimum financially viable net amount for every line first.
+        // A rounded proportional discount must never zero-out a tiny line or
+        // silently cross a variant's minimum price. Shared locks remain held
+        // until posting finishes, so the minimum cannot change mid-sale.
+        List<DiscountLine> discountLines=new ArrayList<>();
+        for(var l:request.lines()){
+            BigDecimal min=db.queryForObject(
+                "SELECT minimum_price FROM product_variants WHERE id=? FOR SHARE",
+                BigDecimal.class,l.variantId());
+            if(min==null)throw missing();
+            BigDecimal gross=money(l.unitPrice(),false).multiply(BigDecimal.valueOf(l.quantity()));
+            BigDecimal minimumNet=min.multiply(BigDecimal.valueOf(l.quantity()))
+                .max(BigDecimal.valueOf(l.quantity(),4));
+            discountLines.add(new DiscountLine(gross,minimumNet));
+        }
+        List<BigDecimal> shares=allocateDiscount(discountLines,discount);
+        List<Prepared> lines=new ArrayList<>();BigDecimal totalCost=BigDecimal.ZERO;
+        for(int i=0;i<request.lines().size();i++){
+            var l=request.lines().get(i);
+            Prepared p=prepare(l,request.warehouseId(),shares.get(i));
+            lines.add(p);
+            totalCost=totalCost.add(p.cost());
+        }
         UUID sale=UUID.randomUUID();long seq=db.queryForObject("SELECT nextval('sale_number_seq')",Long.class);String number="S"+String.format(Locale.ROOT,"%02d",Year.now().getValue()%100)+"-"+String.format(Locale.ROOT,"%06d",seq);db.update("INSERT INTO sales(id,document_number,warehouse_id,customer_id,currency,status,subtotal,discount,total,paid,balance,notes,idempotency_key,request_hash,created_by) VALUES (?,?,?,?,?,'COMPLETED',?,?,?,?,?,?,?,?,?)",sale,number,request.warehouseId(),request.customerId(),request.currency(),subtotal,discount,total,paid,balance,text(request.notes()),key,hash,actor.id());
         for(int i=0;i<lines.size();i++){Prepared p=lines.get(i);UUID item=UUID.randomUUID();db.update("INSERT INTO sale_items(id,sale_id,line_number,variant_id,description,sku,tracking,quantity,unit_price,gross_total,discount_share,net_total,cost_total,warranty_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ?>0 THEN CURRENT_DATE+? ELSE NULL END)",item,sale,i+1,p.variant(),p.description(),p.sku(),p.tracking(),p.quantity(),p.unitPrice(),p.gross(),p.discount(),p.net(),p.cost(),p.warrantyDays(),p.warrantyDays());consume(p,request.warehouseId(),item,actor);}
         for(int i=0;i<request.payments().size();i++){var p=request.payments().get(i);db.update("INSERT INTO sale_payments(id,sale_id,payment_method_id,amount,reference) VALUES (?,?,?,?,?)",UUID.randomUUID(),sale,p.paymentMethodId(),money(p.amount(),false),text(p.reference()));}
