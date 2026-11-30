@@ -181,3 +181,31 @@ body,#root{background:var(--bg);min-height:100vh}
  .luxe-shell,.luxe-shell .content{background:white!important;color:black!important;box-shadow:none!important}
  .receipt-80mm,.receipt-80mm *{color:#111!important;background:white!important}
 }
+
+/* Data-backed executive sales breakdown. A bar never combines currencies. */
+.dashboard-live-caption{display:inline-flex;align-items:center;gap:10px;margin-top:16px;padding:7px 13px;border-radius:999px;background:#29415b;border:1px solid #45617b;color:#bde7da;font-size:11px;font-weight:700}
+.dashboard-live-caption .luxe-status-dot{width:7px;height:7px}
+.luxe-shell .luxe-sales-chart{border-color:#4c6382}
+.luxe-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.luxe-chart-card{min-width:0;border:1px solid #354d69;border-radius:16px;background:linear-gradient(135deg,#1b2d4a,#16253d);padding:20px}
+.luxe-chart-title{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #344761;margin-bottom:16px}
+.luxe-chart-title strong{font-size:18px;color:#f3d69f}
+.luxe-chart-title span{color:#aabbd4;font-size:11px}
+.luxe-chart-bars{display:grid;gap:17px}
+.luxe-chart-item{display:grid;gap:8px}
+.luxe-chart-label{display:flex;justify-content:space-between;gap:14px;align-items:center;color:#c8d3e5;font-size:12px}
+.luxe-chart-label strong{font-weight:790;color:#e9edf8;font-variant-numeric:tabular-nums;direction:ltr}
+.luxe-chart-label bdi{color:#aab9cb;font-size:10px}
+.luxe-chart-track{height:10px;border-radius:999px;background:#32435d;overflow:hidden}
+.luxe-chart-fill{height:100%;border-radius:999px;min-width:0;transition:width .35s ease}
+.luxe-chart-fill.gross{background:linear-gradient(90deg,#416fc3,#72a5f5)}
+.luxe-chart-fill.returns{background:linear-gradient(90deg,#b8735d,#e6a178)}
+.luxe-chart-fill.net{background:linear-gradient(90deg,#c0904c,#f0cf8e)}
+.luxe-shell .dashboard-section-head p.muted{margin:7px 0 0;font-size:12px;line-height:1.7}
+.luxe-shell .metric-card{position:relative;overflow:hidden}
+.luxe-shell .metric-card::before{content:"";height:3px;position:absolute;inset:0 0 auto;background:linear-gradient(90deg,transparent,#6a92d5,transparent);opacity:.65}
+.luxe-shell .metric-card:first-child::before{background:linear-gradient(90deg,transparent,#edc685,transparent);opacity:1}
+.luxe-shell .metric-card.accent::before{background:linear-gradient(90deg,transparent,#67dcb3,transparent)}
+.luxe-shell .page-stack>.panel{box-shadow:0 14px 31px #030c1b2a}
+@media(max-width:560px){.luxe-chart-grid{grid-template-columns:1fr}.luxe-chart-card{padding:16px}.luxe-shell .dashboard-section-head{align-items:flex-start}}
+@media(prefers-reduced-motion:reduce){.luxe-chart-fill{transition:none}}
