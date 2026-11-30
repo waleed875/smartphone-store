@@ -75,9 +75,13 @@ inputs, observed values and a screenshot/receipt for each case.
   allocated to a **specific invoice**. Returns of credit sales involving
   multiple unpaid invoices need dedicated acceptance tests and a deliberately
   designed invoice-allocation model before claiming per-invoice settlement.
-- A returned serialized phone is currently put back into `AVAILABLE` by
-  `SalesAftercareService`. Introduce an inspection/release workflow before
-  relying on quarantine; an uninspected device must not be resold in production.
+- Returned IMEI/serial devices now enter `RETURNED_PENDING_INSPECTION` and
+  cannot be sold before authorized `INVENTORY_ADJUST` staff record a positive
+  physical inspection with a written note. The audit trail records the release.
+  Migration V17 quarantines older AVAILABLE devices whose latest sale/return
+  movement is a return. Verify this against a disposable copy of each historical
+  database, especially if staff used manual workarounds for past inspections.
+  Physical inspection quality and real-device workflow still require acceptance.
 - Reports labeled “profit after expenses” subtract **recorded expenses**; they
   are **not** statutory net profit or tax-adjusted profit and omit unrecorded
   charges and unrelated manual accounting adjustments.

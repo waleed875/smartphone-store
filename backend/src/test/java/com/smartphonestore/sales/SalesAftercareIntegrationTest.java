@@ -118,5 +118,48 @@ class SalesAftercareIntegrationTest {
 
  @Test void creditSaleReturnMustReduceReceivableBeforeCashRefund(){var f=qty();var c=customers.create(UUID.randomUUID(),new CustomerInput("Credit return "+UUID.randomUUID(),"","","",""),actor);var sale=sales.complete(UUID.randomUUID(),new SaleRequest(f.warehouse,c.id(),"USD",BigDecimal.ZERO,"",List.of(new SaleLineInput(f.variant.id(),2,new BigDecimal("50"),List.of())),List.of(new SalePaymentInput(cash,new BigDecimal("10"),""))),actor);UUID item=jdbc.queryForObject("SELECT id FROM sale_items WHERE sale_id=?",UUID.class,sale.id());var error=assertThrows(ApiException.class,()->aftercare.returnSale(sale.id(),UUID.randomUUID(),new SaleReturnRequest(false,cash,"",List.of(new SaleReturnLineInput(item,1,List.of()))),actor));assertEquals("OUTSTANDING_RECEIVABLE_REQUIRES_CREDIT_RETURN",error.getCode());var ret=aftercare.returnSale(sale.id(),UUID.randomUUID(),new SaleReturnRequest(true,null,"",List.of(new SaleReturnLineInput(item,1,List.of()))),actor);assertEquals("PARTIALLY_RETURNED",ret.status());assertEquals("40.0000",aftercare.balances(c.id()).stream().filter(x->x.currency().equals("USD")).findFirst().orElseThrow().balance());}
 
- @Test void serializedReturnMakesSameImeiAvailableAndResellable(){var f=serial();UUID device=jdbc.queryForObject("SELECT id FROM inventory_serial_items WHERE variant_id=?",UUID.class,f.variant.id());var sale=sales.complete(UUID.randomUUID(),new SaleRequest(f.warehouse,null,"USD",BigDecimal.ZERO,"",List.of(new SaleLineInput(f.variant.id(),1,new BigDecimal("500"),List.of(device))),List.of(new SalePaymentInput(cash,new BigDecimal("500"),""))),actor);UUID item=jdbc.queryForObject("SELECT id FROM sale_items WHERE sale_id=?",UUID.class,sale.id());var ret=aftercare.returnSale(sale.id(),UUID.randomUUID(),new SaleReturnRequest(false,cash,"",List.of(new SaleReturnLineInput(item,1,List.of(device)))),actor);assertEquals("RETURNED",ret.status());assertEquals("AVAILABLE",jdbc.queryForObject("SELECT status FROM inventory_serial_items WHERE id=?",String.class,device));assertEquals(1,jdbc.queryForObject("SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",Integer.class,f.variant.id(),f.warehouse));var resale=sales.complete(UUID.randomUUID(),new SaleRequest(f.warehouse,null,"USD",BigDecimal.ZERO,"",List.of(new SaleLineInput(f.variant.id(),1,new BigDecimal("500"),List.of(device))),List.of(new SalePaymentInput(cash,new BigDecimal("500"),""))),actor);assertEquals("COMPLETED",resale.status());assertEquals("SOLD",jdbc.queryForObject("SELECT status FROM inventory_serial_items WHERE id=?",String.class,device));}
+ @Test void serializedReturnRequiresDocumentedInspectionBeforeResale(){
+    var f=serial();
+    UUID device=jdbc.queryForObject("SELECT id FROM inventory_serial_items WHERE variant_id=?",UUID.class,f.variant.id());
+    var request=new SaleRequest(f.warehouse,null,"USD",BigDecimal.ZERO,"",
+        List.of(new SaleLineInput(f.variant.id(),1,new BigDecimal("500"),List.of(device))),
+        List.of(new SalePaymentInput(cash,new BigDecimal("500"),"")));
+    var sale=sales.complete(UUID.randomUUID(),request,actor);
+    UUID item=jdbc.queryForObject("SELECT id FROM sale_items WHERE sale_id=?",UUID.class,sale.id());
+    var ret=aftercare.returnSale(sale.id(),UUID.randomUUID(),
+        new SaleReturnRequest(false,cash,"",
+            List.of(new SaleReturnLineInput(item,1,List.of(device)))),actor);
+    assertEquals("RETURNED",ret.status());
+    assertEquals("RETURNED_PENDING_INSPECTION",jdbc.queryForObject(
+        "SELECT status FROM inventory_serial_items WHERE id=?",String.class,device));
+    assertEquals(1,jdbc.queryForObject("SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",
+        Integer.class,f.variant.id(),f.warehouse));
+    var balance=inventory.balances(f.variant.sku(),0,25,false).items().stream()
+        .filter(b->b.variantId().equals(f.variant.id()) && b.warehouseId().equals(f.warehouse))
+        .findFirst().orElseThrow();
+    assertEquals(0,balance.sellableQuantity());
+    assertEquals(1,balance.pendingInspectionQuantity());
+    var failedResale=assertThrows(ApiException.class,
+        ()->sales.complete(UUID.randomUUID(),request,actor));
+    assertEquals("SERIAL_NOT_AVAILABLE",failedResale.getCode());
+    var badInspection=assertThrows(ApiException.class,
+        ()->inventory.releaseAfterInspection(device,
+            new SerialInspectionRequest(false,"لم يتم فحص الجهاز"),actor));
+    assertEquals("INSPECTION_CONFIRMATION_REQUIRED",badInspection.getCode());
+    inventory.releaseAfterInspection(device,
+        new SerialInspectionRequest(true,"تم فحص الشاشة والبطارية والجهاز صالح للبيع"),actor);
+    assertEquals("AVAILABLE",jdbc.queryForObject(
+        "SELECT status FROM inventory_serial_items WHERE id=?",String.class,device));
+    assertEquals(1,jdbc.queryForObject("SELECT quantity FROM stock_balances WHERE variant_id=? AND warehouse_id=?",
+        Integer.class,f.variant.id(),f.warehouse));
+    assertEquals(1,jdbc.queryForObject(
+        "SELECT count(*) FROM audit_logs WHERE entity_type='INVENTORY_SERIAL_ITEM' AND entity_id=? AND action='SERIAL_INSPECTION_RELEASE'",
+        Integer.class,device.toString()));
+    var repeated=assertThrows(ApiException.class,
+        ()->inventory.releaseAfterInspection(device,new SerialInspectionRequest(true,"إعادة محاولة اعتماد الجهاز"),actor));
+    assertEquals("SERIAL_NOT_PENDING_INSPECTION",repeated.getCode());
+    var resale=sales.complete(UUID.randomUUID(),request,actor);
+    assertEquals("COMPLETED",resale.status());
+    assertEquals("SOLD",jdbc.queryForObject("SELECT status FROM inventory_serial_items WHERE id=?",String.class,device));
+ }
 }
