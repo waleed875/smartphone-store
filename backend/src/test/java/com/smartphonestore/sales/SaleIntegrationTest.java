@@ -41,6 +41,21 @@ class SaleIntegrationTest {
     F serialized(){String tag=UUID.randomUUID().toString();var w=catalog.createName("warehouses",new NameRequest("W "+tag),actor);var p=catalog.createProduct(new ProductRequest("Phone "+tag,null,null,Tracking.SERIALIZED),actor);var v=catalog.createVariant(p.id(),new VariantRequest("Default",tag,new BigDecimal("500"),new BigDecimal("300"),0),actor);inventory.open(UUID.randomUUID(),new OpeningRequest(v.id(),w.id(),1,null,"Opening",List.of(new SerialInput(imei(),null,"SN"+tag.substring(0,8).toUpperCase(),new BigDecimal("250")))),actor);return new F(v,w.id());}
     SaleRequest sale(F f,int qty,String price,UUID customer,List<UUID> serials,String paid){return new SaleRequest(f.warehouse,customer,"USD",BigDecimal.ZERO,"",List.of(new SaleLineInput(f.variant.id(),qty,new BigDecimal(price),serials)),new BigDecimal(paid).signum()==0?List.of():List.of(new SalePaymentInput(cash,new BigDecimal(paid),"")));}
 
+    @Test void replayingSaleKeyWithDifferentFinancialPayloadCannotPostAgain(){
+        var fixture=quantity(2,"10","20");
+        UUID key=UUID.randomUUID();
+        var first=sales.complete(key,sale(fixture,1,"50",null,List.of(),"50"),actor);
+        var changed=sale(fixture,1,"60",null,List.of(),"60");
+        var error=assertThrows(ApiException.class,()->sales.complete(key,changed,actor));
+        assertEquals("IDEMPOTENCY_CONFLICT",error.getCode());
+        assertEquals(1,db.queryForObject(
+           "SELECT count(*) FROM sales WHERE idempotency_key=?",Integer.class,key));
+        assertEquals(1,db.queryForObject(
+           "SELECT quantity FROM stock_balances WHERE variant_id=?",Integer.class,fixture.variant().id()));
+        assertEquals(0,new BigDecimal("50").compareTo(
+           db.queryForObject("SELECT total FROM sales WHERE id=?",BigDecimal.class,first.id())));
+    }
+
     @Test void mixedSkuSaleSplitsMultiLineDiscountWithoutCreatingOrLosingMoney(){
         var fixture=quantity(5,"1","0");
         String tag=UUID.randomUUID().toString();
