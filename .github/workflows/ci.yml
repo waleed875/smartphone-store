@@ -151,6 +151,7 @@ jobs:
             if ($errors.Count -gt 0) { throw ("{0}`n{1}" -f $_.FullName,($errors | Out-String)) }
           }
   windows-installer:
+    needs: [application, windows-source-check]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
