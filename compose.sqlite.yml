@@ -1,0 +1,17 @@
+# SQLite-only development sandbox; NOT the complete store app.
+name: smartphone-store-sqlite-lab
+services:
+  sqlite-lab:
+    build:
+      context: .
+      dockerfile: Dockerfile.sqlite
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    volumes:
+      - sqlite_data:/data
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  sqlite_data:
