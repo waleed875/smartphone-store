@@ -9,6 +9,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.math.BigDecimal;
 import java.time.temporal.ChronoUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,6 +38,53 @@ class ReportIntegrationTest {
         assertNotNull(snapshot.cash());
         assertNotNull(reports.profit(from,to));
         assertNotNull(reports.inventory(true));
+    }
+
+    @Test void dailyTrendReconcilesWithSalesSummaryAndReturnsByCurrency(){
+        Instant to=LocalDate.now(ZoneOffset.UTC).plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant from=to.minus(7,ChronoUnit.DAYS);
+        var summary=reports.sales(from,to);
+        var points=reports.salesTrend(from,to,"UTC");
+        var actual=new HashMap<String,BigDecimal>();
+        for(var row:points){
+            assertFalse(row.day().isBefore(LocalDate.now(ZoneOffset.UTC).minusDays(6)));
+            assertFalse(row.day().isAfter(LocalDate.now(ZoneOffset.UTC)));
+            actual.merge(row.currency(),new BigDecimal(row.netSales()),BigDecimal::add);
+        }
+        assertEquals(summary.size(),actual.size());
+        for(var row:summary){
+            assertNotNull(actual.get(row.currency()));
+            assertEquals(0,new BigDecimal(row.netSales()).compareTo(actual.get(row.currency())));
+        }
+    }
+
+    @Test void dailyTrendRejectsBadTimezonesAndOversizedPeriods(){
+        Instant now=Instant.now(),from=now.minus(1,ChronoUnit.DAYS);
+        assertThrows(ApiException.class,()->reports.salesTrend(from,now,"Invalid/Timezone"));
+        assertThrows(ApiException.class,()->reports.salesTrend(from,now.plus(40,ChronoUnit.DAYS),"UTC"));
+    }
+
+    @Test void profitBreakdownAndSummaryReconcileByCurrency(){
+        Instant to=Instant.now().plus(1,ChronoUnit.MINUTES),from=to.minus(30,ChronoUnit.DAYS);
+        var summary=reports.profit(from,to);
+        for(var currency:summary){
+            BigDecimal gross=new BigDecimal(currency.grossProfit());
+            BigDecimal afterExpenses=new BigDecimal(currency.profitAfterExpenses());
+            assertEquals(0,gross.subtract(new BigDecimal(currency.operatingExpenses())).compareTo(afterExpenses));
+            assertEquals(0,new BigDecimal(currency.netRevenue()).subtract(new BigDecimal(currency.netCogs())).compareTo(gross));
+        }
+        var page=reports.profitSales(from,to,0,100);
+        assertTrue(page.total()>=page.items().size());
+        assertTrue(page.items().size()<=100);
+        for(var line:page.items()){
+            assertEquals(0,new BigDecimal(line.sales()).subtract(new BigDecimal(line.returns())).compareTo(new BigDecimal(line.netRevenue())));
+            assertEquals(0,new BigDecimal(line.netRevenue()).subtract(new BigDecimal(line.netCogs())).compareTo(new BigDecimal(line.grossProfit())));
+        }
+    }
+
+    @Test void profitReportRejectsInvalidPageSize(){
+        Instant to=Instant.now(),from=to.minus(1,ChronoUnit.DAYS);
+        assertThrows(ApiException.class,()->reports.profitSales(from,to,0,101));
     }
 
     @Test void inventoryValueIsRedactedWithoutProfitPermissionMode(){

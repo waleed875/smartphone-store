@@ -38,6 +38,14 @@ class ReportMethodSecurityTest {
         assertThrows(AccessDeniedException.class,()->reports.profit(from,to));
     }
 
+    @Test void invoiceProfitBreakdownRequiresProfitPermission(){
+        authenticate("REPORT_VIEW");
+        Instant to=Instant.now(),from=to.minus(1,ChronoUnit.DAYS);
+        assertThrows(AccessDeniedException.class,()->reports.profitSales(from,to,0,25));
+        authenticate("REPORT_PROFIT_VIEW");
+        assertDoesNotThrow(()->reports.profitSales(from,to,0,25));
+    }
+
     @Test void profitPermissionGrantsProfitEndpoint(){
         authenticate("REPORT_PROFIT_VIEW");
         Instant to=Instant.now(),from=to.minus(1, ChronoUnit.DAYS);

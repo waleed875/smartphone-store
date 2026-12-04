@@ -20,10 +20,10 @@ function Assert-LoopbackListener([int]$Port,[string]$Label) {
 }
 
 try {
-    $java = (Get-Command java -ErrorAction Stop).Source
+    $java = Find-StoreJava -InstallDir $InstallDir
     $version = (& $java -version 2>&1 | Select-Object -First 1) -join ''
     if ($version -notmatch '"21(\.|\")') { $failures.Add("Java 21 required; found $version") }
-} catch { $failures.Add('Java was not found on PATH.') }
+} catch { $failures.Add('Private Java 21 runtime is missing from installation.') }
 
 $appJar = Join-Path $InstallDir 'app.jar'
 $secretPath = Join-Path $InstallDir 'secrets\DB_PASSWORD'

@@ -1,0 +1,48 @@
+name: Docker application and SQLite lab
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sqlite-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and run all isolated SQLite tests
+        run: docker compose -f compose.sqlite.yml run --build --rm sqlite-lab
+      - name: Verify SQLite database survives container replacement
+        run: |
+          set -euo pipefail
+          docker compose -f compose.sqlite.yml run --rm sqlite-lab python docker_demo.py --create /data/demo.sqlite3
+          docker compose -f compose.sqlite.yml run --rm sqlite-lab python docker_demo.py --verify /data/demo.sqlite3
+          if docker compose -f compose.sqlite.yml run --rm sqlite-lab python docker_demo.py --create /data/demo.sqlite3; then
+            echo 'Existing SQLite file must never be overwritten' >&2
+            exit 1
+          fi
+          docker compose -f compose.sqlite.yml run --rm sqlite-lab python docker_demo.py --verify /data/demo.sqlite3
+      - name: Clean isolated CI resources
+        if: always()
+        run: docker compose -f compose.sqlite.yml down -v
+  application-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STORE_DB_PASSWORD: isolated-ci-db-password-only
+      STORE_ADMIN_PASSWORD: isolated-ci-admin-password-only
+      STORE_HTTP_PORT: '18080'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start complete application (PostgreSQL)
+        run: docker compose -f compose.docker.yml up -d --build --wait --wait-timeout 240
+      - name: Check health and bundled UI
+        run: |
+          curl -fsS http://127.0.0.1:18080/actuator/health | grep -q '"status":"UP"'
+          curl -fsS http://127.0.0.1:18080/ | grep -q 'id="root"'
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f compose.docker.yml logs --no-color --tail=200
+      - name: Clean isolated CI resources
+        if: always()
+        run: docker compose -f compose.docker.yml down -v

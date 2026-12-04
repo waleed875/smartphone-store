@@ -1,0 +1,48 @@
+# Full application Docker setup (PostgreSQL, NOT SQLite).
+# Separate project/volume names from compose.dev.yml; no migration of existing data.
+name: smartphone-store-app
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: smartphone_store
+      POSTGRES_USER: smartphone_store
+      POSTGRES_PASSWORD: ${STORE_DB_PASSWORD:?Set STORE_DB_PASSWORD in the environment}
+    volumes:
+      - pg_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartphone_store -d smartphone_store"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_ADDRESS: 0.0.0.0
+      SERVER_PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/smartphone_store
+      DB_USERNAME: smartphone_store
+      DB_PASSWORD: ${STORE_DB_PASSWORD:?Set STORE_DB_PASSWORD in the environment}
+      APP_BOOTSTRAP_ADMIN_PASSWORD: ${STORE_ADMIN_PASSWORD:?Set STORE_ADMIN_PASSWORD in the environment}
+      APP_LOG_FILE: /app/logs/application.log
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${STORE_HTTP_PORT:-8080}:8080"
+    volumes:
+      - app_logs:/app/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health | grep -q 'UP'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+volumes:
+  pg_data:
+  app_logs:

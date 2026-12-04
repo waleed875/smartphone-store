@@ -1,0 +1,9 @@
+# Isolated SQLite migration/transaction laboratory; no PostgreSQL or web server.
+FROM python:3.13-slim-bookworm
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN groupadd -g 10001 lab && useradd -u 10001 -g lab -m -s /usr/sbin/nologin lab && \
+    mkdir -p /lab /data && touch /data/.sqlite-lab-volume && chown -R lab:lab /data
+WORKDIR /lab
+COPY experimental/sqlite/*.py /lab/
+USER 10001:10001
+CMD ["python","-m","unittest","discover","-s","/lab","-p","test_*.py","-v"]

@@ -35,10 +35,15 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+      - name: Test isolated SQLite accounting migration feasibility
+        run: python3 -m unittest discover -s experimental/sqlite -p 'test_*.py' -v
       - name: Install frontend dependencies
         working-directory: frontend
         run: |
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Test exact financial totals in dashboard
+        working-directory: frontend
+        run: node --experimental-strip-types --test tests/*.test.mjs
       - name: Typecheck and build Arabic UI
         working-directory: frontend
         run: npm run build
@@ -49,6 +54,54 @@ jobs:
           TEST_DB_USERNAME: postgres
           TEST_DB_PASSWORD: isolated-ci-only
         run: mvn -B -ntp verify
+      - name: Check actual PostgreSQL to SQLite read-only mirror
+        env:
+          PGPASSWORD: isolated-ci-only
+        run: |
+          set -euo pipefail
+          command -v psql
+          python3 experimental/sqlite/mirror_export.py \
+            --host 127.0.0.1 --port 5432 --user postgres \
+            --database smartphone_store_test --allow-insecure-local \
+            --output /tmp/smartphone-store-inspection-mirror.sqlite3
+          python3 experimental/sqlite/mirror_export.py \
+            --verify /tmp/smartphone-store-inspection-mirror.sqlite3
+          python3 experimental/sqlite/mirror_audit.py \
+            --verify /tmp/smartphone-store-inspection-mirror.sqlite3
+          python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect('/tmp/smartphone-store-inspection-mirror.sqlite3') as db:
+              tables = dict(db.execute('SELECT table_name,row_count FROM mirror_tables'))
+              assert len(tables) >= 20, 'Not all source tables were exported'
+              assert {'sales','journal_entry_lines','stock_balances','serial_identifiers'} <= tables.keys()
+              assert all(n >= 0 for n in tables.values())
+              print('Inspection mirror tables verified:', len(tables))
+          PY
+      - name: Validate typed SQLite stage and linked catalog inventory from actual PostgreSQL
+        run: |
+          set -euo pipefail
+          python3 experimental/sqlite/typed_stage.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --output /tmp/smartphone-store-typed-staging.sqlite3
+          python3 experimental/sqlite/typed_stage.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --verify /tmp/smartphone-store-typed-staging.sqlite3
+          python3 experimental/sqlite/catalog_inventory_projection.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --stage /tmp/smartphone-store-typed-staging.sqlite3 \
+            --output /tmp/smartphone-store-inventory-projection.sqlite3
+          python3 experimental/sqlite/catalog_inventory_projection.py \
+            --mirror /tmp/smartphone-store-inspection-mirror.sqlite3 \
+            --stage /tmp/smartphone-store-typed-staging.sqlite3 \
+            --verify /tmp/smartphone-store-inventory-projection.sqlite3
+      - name: Compare PostgreSQL and SQLite profit reports in Java
+        working-directory: backend
+        env:
+          TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/smartphone_store_test
+          TEST_DB_USERNAME: postgres
+          TEST_DB_PASSWORD: isolated-ci-only
+          TEST_SQLITE_MIRROR: /tmp/smartphone-store-inspection-mirror.sqlite3
+        run: mvn -B -ntp -Dtest=SqliteMirrorProfitParityTest test
       - name: Verify production profile with config-tree secret
         env:
           DB_URL: jdbc:postgresql://127.0.0.1:5432/smartphone_store_test
@@ -103,6 +156,9 @@ jobs:
       - name: Run dependency-free domain tests on Windows
         shell: pwsh
         run: ./scripts/Test-Domain.ps1
+      - name: Test remote PostgreSQL migration safeguards
+        shell: pwsh
+        run: ./scripts/windows/Test-TransferSafety.ps1
       - name: Parse all PowerShell scripts
         shell: pwsh
         run: |
@@ -112,6 +168,7 @@ jobs:
             if ($errors.Count -gt 0) { throw ("{0}`n{1}" -f $_.FullName,($errors | Out-String)) }
           }
   windows-installer:
+    needs: [application, windows-source-check]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -189,13 +246,21 @@ jobs:
           New-Item -ItemType Directory -Force ci-artifacts/tools | Out-Null
           Invoke-WebRequest -Uri 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe' -OutFile 'ci-artifacts/tools/WinSW-x64.exe'
           if ((Get-Item 'ci-artifacts/tools/WinSW-x64.exe').Length -ne 18243033) { throw 'Unexpected WinSW binary size.' }
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build private Java 21 runtime
+        shell: pwsh
+        run: ./scripts/windows/Build-JavaRuntime.ps1 -OutputDir './ci-artifacts/java-runtime'
       - name: Assemble and validate release bundle
         shell: pwsh
         run: |
-          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './ci-artifacts/server/smartphone-store-backend-1.2.1.jar' -DesktopInstaller './ci-artifacts/desktop/SmartphoneStore-Desktop-1.2.1-Setup.exe' -WinSwPath './ci-artifacts/tools/WinSW-x64.exe' -Version '1.2.1' -OutputDir './ci-release-bundle'
+          ./scripts/windows/New-ReleaseBundle.ps1 -JarPath './ci-artifacts/server/smartphone-store-backend-1.2.1.jar' -DesktopInstaller './ci-artifacts/desktop/SmartphoneStore-Desktop-1.2.1-Setup.exe' -WinSwPath './ci-artifacts/tools/WinSW-x64.exe' -RuntimeDir './ci-artifacts/java-runtime' -Version '1.2.1' -OutputDir './ci-release-bundle'
           $manifest = Get-Content './ci-release-bundle/release-manifest.json' -Raw | ConvertFrom-Json
           if ($manifest.version -ne '1.2.1' -or $manifest.architecture -ne 'x64' -or $manifest.signed -ne $false) { throw 'Release manifest validation failed.' }
           $hashes = Get-Content './ci-release-bundle/SHA256SUMS.txt'
+          if (-not (Test-Path './ci-release-bundle/runtime/bin/java.exe')) { throw 'Offline Java runtime absent from client package.' }
           if ($hashes.Count -lt 8) { throw 'Release bundle checksum inventory is unexpectedly small.' }
           Compress-Archive -Path './ci-release-bundle/*' -DestinationPath './SmartphoneStore-1.2.1-Windows-x64.zip'
           if ((Get-Item './SmartphoneStore-1.2.1-Windows-x64.zip').Length -lt 1000000) { throw 'Release ZIP is unexpectedly small.' }

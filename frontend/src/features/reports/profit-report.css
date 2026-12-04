@@ -1,0 +1,15 @@
+.report-filters{background:linear-gradient(115deg,#fff 65%,#f0f9f6);border-color:#d6e6e1}
+.report-filters .form-grid{align-items:end;grid-template-columns:repeat(2,minmax(0,1fr)) repeat(2,max-content)}
+.report-filters .field{margin-bottom:0}
+.profit-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:15px}
+.profit-kpi{padding:25px;border:1px solid #bcded1;background:linear-gradient(145deg,#f0faf5,#fff);border-radius:20px;box-shadow:0 10px 25px #0b45300b}
+.profit-kpi-label{display:flex;justify-content:space-between;align-items:center;color:#42635d;font-size:13px;font-weight:750;gap:12px}
+.profit-kpi-label bdi{background:#deeee7;border-radius:999px;padding:4px 10px;font-weight:800}
+.profit-kpi>strong{display:block;font-size:clamp(26px,3vw,36px);letter-spacing:-.5px;color:#11644c;margin-block:19px}
+.profit-kpi>strong.negative{color:#b42318}
+.profit-kpi-meta{display:flex;flex-wrap:wrap;gap:10px 24px;border-top:1px solid #d3e8df;padding-top:14px;font-size:12px;color:#58756d}
+.report-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:18px}
+.report-section-heading h2{margin-bottom:6px}
+.report-section-heading p{font-size:12px;line-height:1.7;margin-bottom:0}
+@media(max-width:850px){.report-filters .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.report-filters button{width:100%}}
+@media(max-width:480px){.report-filters .form-grid{grid-template-columns:1fr}.report-section-heading{flex-direction:column}.profit-kpi{padding:20px}}

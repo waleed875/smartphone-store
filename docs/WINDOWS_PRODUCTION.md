@@ -5,7 +5,7 @@
 ## المتطلبات
 
 - Windows 10/11 x64.
-- Java 21 على PATH.
+- Java 21 مضمّن في حزمة الإصدار؛ لا يتطلب التثبيت على PATH.
 - PostgreSQL 18 محليًا، مع psql وpg_dump وpg_restore.
 - حزمة SmartphoneStore-1.2.1-Windows-x64.zip كاملة.
 
