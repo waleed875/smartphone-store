@@ -76,7 +76,7 @@ jobs:
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
       - name: Upload runnable backend with bundled UI
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smartphone-store-server-1.2.1
           path: backend/target/smartphone-store-backend-1.2.1.jar
@@ -84,7 +84,7 @@ jobs:
           retention-days: 7
       - name: Upload test reports and generated dependency lock
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: verification-reports
           path: |
@@ -163,7 +163,7 @@ jobs:
           for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep -Seconds 1 }
           if (Test-Path $exe) { throw 'Installed executable still exists after silent uninstall.' }
           Write-Host "Silent install/uninstall smoke passed. Installed ProductVersion: $version"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: smartphone-store-desktop-installer-1.2.1
           path: desktop/dist/SmartphoneStore-Desktop-1.2.1-Setup.exe
@@ -199,7 +199,7 @@ jobs:
           if ($hashes.Count -lt 8) { throw 'Release bundle checksum inventory is unexpectedly small.' }
           Compress-Archive -Path './ci-release-bundle/*' -DestinationPath './SmartphoneStore-1.2.1-Windows-x64.zip'
           if ((Get-Item './SmartphoneStore-1.2.1-Windows-x64.zip').Length -lt 1000000) { throw 'Release ZIP is unexpectedly small.' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: smartphone-store-release-bundle-smoke-1.2.1
           path: SmartphoneStore-1.2.1-Windows-x64.zip
