@@ -6,6 +6,7 @@ import App from './App'
 import { PreviewApp } from './PreviewApp'
 import './styles/index.css'
 import './styles/ux-v2.css'
+import './styles/luxury.css'
 
 const isPreview = import.meta.env.VITE_PREVIEW_MODE === 'true'
 

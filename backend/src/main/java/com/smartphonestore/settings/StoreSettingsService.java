@@ -35,7 +35,14 @@ public class StoreSettingsService {
         try{Currency.getInstance(currency);}catch(Exception e){throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_CURRENCY","رمز العملة غير صالح.");}
         if(r.receiptPaperWidth()!=58&&r.receiptPaperWidth()!=80)throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_RECEIPT_WIDTH","عرض الإيصال يجب أن يكون 58 أو 80 ملم.");
         if(r.defaultWarehouseId()!=null){Boolean ok=db.queryForObject("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id=?)",Boolean.class,r.defaultWarehouseId());if(!Boolean.TRUE.equals(ok))throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_WAREHOUSE","المخزن الافتراضي غير موجود.");}
+        // Base currency is also the unit of inventory valuation and sales COGS.
+        // Never relabel posted amounts by changing the currency after trading begins.
+        db.queryForObject("SELECT id FROM store_settings WHERE id=1 FOR UPDATE",Integer.class);
         StoreSettings old=get();
+        if(!old.currency().equals(currency)&&Boolean.TRUE.equals(db.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM journal_entries)",Boolean.class)))
+            throw new ApiException(HttpStatus.CONFLICT,"STORE_CURRENCY_LOCKED",
+                    "لا يمكن تغيير عملة المتجر بعد تسجيل حركات مالية. استخدم متجرًا جديدًا أو نظام تحويل عملات معتمدًا.");
         db.update("""
             UPDATE store_settings SET store_name=?,store_phone=?,store_address=?,currency=?,receipt_footer=?,receipt_paper_width=?,
               auto_print_receipt=?,default_warehouse_id=?,default_warranty_days=?,allow_credit_sales=?,backup_retention_days=?,updated_by=?,updated_at=now()

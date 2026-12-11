@@ -13,7 +13,8 @@ Assert-Administrator
 Assert-LocalDatabaseHost $DbHost
 
 $resolvedJar = (Resolve-Path $JarPath).Path
-$java = (Get-Command java -ErrorAction Stop).Source
+$bundleDir = Split-Path $PSScriptRoot -Parent
+$java = Find-StoreJava -InstallDir $InstallDir -BundleDir $bundleDir
 $javaVersion = (& $java --version | Select-Object -First 1) -join ''
 if ($javaVersion -notmatch '^(?:openjdk|java)\s+21(?:\.|\s|$)') { throw "Java 21 is required. Found: $javaVersion" }
 
@@ -22,6 +23,13 @@ $logsDir = Join-Path $InstallDir 'logs'
 $backupsDir = Join-Path $InstallDir 'backups'
 $scriptsDir = Join-Path $InstallDir 'scripts'
 New-Item -ItemType Directory -Force -Path $InstallDir,$secretsDir,$logsDir,$backupsDir,$scriptsDir | Out-Null
+$bundleRuntime = Join-Path $bundleDir 'runtime'
+$installedJava = Join-Path $InstallDir 'runtime\bin\java.exe'
+if (-not (Test-Path -LiteralPath $installedJava)) {
+    if (-not (Test-Path (Join-Path $bundleRuntime 'bin\java.exe'))) { throw 'Private Java runtime missing from release.' }
+    Copy-Item $bundleRuntime (Join-Path $InstallDir 'runtime') -Recurse -Force
+}
+$java = Find-StoreJava -InstallDir $InstallDir
 Copy-Item $resolvedJar (Join-Path $InstallDir 'app.jar') -Force
 Get-ChildItem $PSScriptRoot -Filter '*.ps1' -File | Copy-Item -Destination $scriptsDir -Force
 

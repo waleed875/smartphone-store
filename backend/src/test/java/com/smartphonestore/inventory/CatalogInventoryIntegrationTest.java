@@ -47,6 +47,14 @@ class CatalogInventoryIntegrationTest {
     OpeningRequest serialized(Fixture f,String one,String two){return new OpeningRequest(f.v.id(),f.w,1,null,"Counted device",List.of(new SerialInput(one,two,null,new BigDecimal("80"))));}
     long movements(UUID variant){return db.queryForObject("SELECT count(*) FROM stock_movements WHERE variant_id=?",Long.class,variant);}
 
+    @Test void inventorySummaryMatchesExactStockCostLedger(){
+        var f=fixture(Tracking.QUANTITY);
+        inventory.open(UUID.randomUUID(),new OpeningRequest(f.v.id(),f.w,3,
+            new BigDecimal("0.3333"),"Exact cost check",List.of()),actor);
+        BigDecimal expected=db.queryForObject("SELECT coalesce(sum(total_cost),0) FROM stock_balances",BigDecimal.class);
+        assertEquals(0,expected.compareTo(new BigDecimal(inventory.summary(true).inventoryValue())));
+    }
+
     @Test void quantityOpeningPostsStockJournalAndAuditAtomically(){
         var f=fixture(Tracking.QUANTITY);var result=inventory.open(UUID.randomUUID(),quantity(f),actor);
         assertEquals(10,result.quantity());assertEquals(0,new BigDecimal("125").compareTo(new BigDecimal(result.totalCost())));

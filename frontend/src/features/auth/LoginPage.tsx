@@ -22,7 +22,7 @@ export function LoginPage({ onLogin }: { onLogin: (username: string, password: s
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 lg:grid lg:grid-cols-[1.05fr_.95fr]">
+    <main className="luxe-login min-h-screen bg-slate-50 lg:grid lg:grid-cols-[1.05fr_.95fr]">
       <section className="relative hidden overflow-hidden bg-slate-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="absolute -left-24 top-24 h-80 w-80 rounded-full bg-teal-500/15 blur-3xl" />
         <div className="absolute -bottom-24 right-20 h-96 w-96 rounded-full bg-cyan-400/10 blur-3xl" />

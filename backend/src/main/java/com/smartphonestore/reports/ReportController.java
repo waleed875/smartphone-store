@@ -1,6 +1,7 @@
 package com.smartphonestore.reports;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import com.smartphonestore.catalog.CatalogDtos.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,15 @@ public class ReportController {
                                     @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to,
                                     Authentication auth){return service.snapshot(from,to,has(auth,"REPORT_PROFIT_VIEW"));}
 
+    @GetMapping("/sales-trend")
+    @PreAuthorize("hasAuthority('REPORT_VIEW')")
+    public List<SalesTrendPoint> salesTrend(
+            @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue="UTC") String zone){
+        return service.salesTrend(from,to,zone);
+    }
+
     @GetMapping("/sales")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")
     public List<SalesByCurrency> sales(@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
@@ -31,6 +41,16 @@ public class ReportController {
     @PreAuthorize("hasAuthority('REPORT_PROFIT_VIEW')")
     public List<ProfitByCurrency> profit(@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
                                          @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to){return service.profit(from,to);}
+
+    @GetMapping("/profit/sales")
+    @PreAuthorize("hasAuthority('REPORT_PROFIT_VIEW')")
+    public Page<ProfitBySale> profitSales(
+            @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(defaultValue="0") int page,
+            @RequestParam(defaultValue="25") int size){
+        return service.profitSales(from,to,page,size);
+    }
 
     @GetMapping("/inventory")
     @PreAuthorize("hasAuthority('REPORT_VIEW')")

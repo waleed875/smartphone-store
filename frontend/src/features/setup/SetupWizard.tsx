@@ -55,7 +55,7 @@ export function SetupWizard({status,user,onComplete}:Props){
   finally{setBusy(false)}
  }
  const titles=['بيانات المتجر','المخزن والتشغيل','حساب المالك','مراجعة وإكمال']
- return <main className="min-h-screen bg-slate-50 p-4 md:p-8" dir="rtl"><div className="mx-auto max-w-4xl">
+ return <main className="luxe-setup min-h-screen bg-slate-50 p-4 md:p-8" dir="rtl"><div className="mx-auto max-w-4xl">
   <div className="mb-6"><p className="text-sm font-bold text-blue-600">الإعداد الأول · الخطوة {step+1} من 4</p><h1 className="mt-1 text-3xl font-black text-slate-900">{titles[step]}</h1><p className="mt-2 text-slate-500">سنجهز المتجر مرة واحدة، وبعدها يفتح النظام مباشرة في كل تشغيل.</p></div>
   <div className="mb-5 grid grid-cols-4 gap-2">{titles.map((t,i)=><div key={t} className={`rounded-xl border p-2 text-center text-xs font-bold ${i<=step?'border-blue-300 bg-blue-50 text-blue-700':'border-slate-200 bg-white text-slate-400'}`}>{i+1}. {t}</div>)}</div>
   <ErrorBox text={error}/>

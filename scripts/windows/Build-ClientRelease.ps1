@@ -127,7 +127,9 @@ if (-not (Test-Path $winsw)) {
 }
 if ((Get-Item $winsw).Length -ne 18243033) { throw 'Unexpected WinSW v2.12.0 binary size.' }
 
-& (Join-Path $PSScriptRoot 'New-ReleaseBundle.ps1') -JarPath $jar -DesktopInstaller $installer -WinSwPath $winsw -Version $Version -Signed $false -OutputDir $bundle
+$runtime = Join-Path $buildTools 'java-runtime'
+& (Join-Path $PSScriptRoot 'Build-JavaRuntime.ps1') -OutputDir $runtime
+& (Join-Path $PSScriptRoot 'New-ReleaseBundle.ps1') -JarPath $jar -DesktopInstaller $installer -WinSwPath $winsw -RuntimeDir $runtime -Version $Version -Signed $false -OutputDir $bundle
 if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw 'Release bundle assembly failed.' }
 
 Write-Host '5/5 Creating client ZIP and release checksums...'
