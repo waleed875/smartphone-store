@@ -2,7 +2,6 @@ package com.smartphonestore.auth;
 
 import com.smartphonestore.user.RoleRepository;
 import com.smartphonestore.user.User;
-import com.smartphonestore.user.UserProfile;
 import com.smartphonestore.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
