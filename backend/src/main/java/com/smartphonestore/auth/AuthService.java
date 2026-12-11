@@ -127,6 +127,13 @@ public class AuthService {
         });
     }
 
+    @Transactional(readOnly = true)
+    public UserProfile profile(UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(() ->
+                new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_SESSION", "انتهت الجلسة. سجل الدخول مرة أخرى."));
+        return profile(user);
+    }
+
     public UserProfile profile(User user) {
         Set<String> roles = new LinkedHashSet<>();
         Set<String> permissions = new LinkedHashSet<>();

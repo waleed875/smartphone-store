@@ -34,7 +34,8 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public AuthenticatedUser me(Authentication authentication) {
-        return (AuthenticatedUser) authentication.getPrincipal();
+    public UserProfile me(Authentication authentication) {
+        AuthenticatedUser current = (AuthenticatedUser) authentication.getPrincipal();
+        return authService.profile(current.id());
     }
 }
